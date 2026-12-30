@@ -256,7 +256,7 @@ fun TripSettlementScreen(
       item {
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
@@ -264,6 +264,7 @@ fun TripSettlementScreen(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = BagiRataColors.TextPrimary,
+            modifier = Modifier.weight(1f),
           )
           Button(
             onClick = { showAddExpenseDialog = true },

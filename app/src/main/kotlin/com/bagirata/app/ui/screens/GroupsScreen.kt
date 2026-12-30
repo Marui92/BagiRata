@@ -161,10 +161,10 @@ fun GroupsScreen(
     item {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Column {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(
             text = "Circle & Grup Favorit (${uiState.friendCircles.size})",
             style = MaterialTheme.typography.titleMedium,
@@ -185,7 +185,7 @@ fun GroupsScreen(
         ) {
           Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text("Buat Grup", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+          Text("Buat Grup", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
         }
       }
     }
@@ -280,9 +280,13 @@ private fun FriendCircleCard(
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
           Box(
             modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(BagiRataColors.EmeraldDeep),
             contentAlignment = Alignment.Center,

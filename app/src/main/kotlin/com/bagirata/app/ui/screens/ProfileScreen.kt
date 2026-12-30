@@ -140,7 +140,7 @@ fun ProfileScreen(
                 .clip(RoundedCornerShape(14.dp))
                 .background(BagiRataColors.SurfaceElevated)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
@@ -148,6 +148,7 @@ fun ProfileScreen(
               style = MaterialTheme.typography.bodySmall,
               fontWeight = FontWeight.SemiBold,
               color = BagiRataColors.TextPrimary,
+              modifier = Modifier.weight(1f),
             )
             Switch(
               checked = uiState.paymentProfile.includeInWhatsApp,

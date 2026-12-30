@@ -467,10 +467,10 @@ private fun TransactionHistoryCard(
 
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
           Text(
             text = Formatters.formatRupiah(record.grandTotal),
             style = MaterialTheme.typography.titleLarge,
