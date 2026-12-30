@@ -326,7 +326,7 @@ fun OrderBookScreen(
                 Icon(
                   imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
                   contentDescription = if (isRecording) "Hentikan Rekam" else "Mulai Rekam Pesanan",
-                  tint = BagiRataColors.Background,
+                  tint = BagiRataColors.OnPrimary,
                   modifier = Modifier.size(36.dp),
                 )
               }
@@ -501,7 +501,7 @@ fun OrderBookScreen(
                           text = person.name.firstOrNull()?.uppercase() ?: "?",
                           style = MaterialTheme.typography.labelSmall,
                           fontWeight = FontWeight.Bold,
-                          color = BagiRataColors.Background,
+                          color = BagiRataColors.OnPrimary,
                         )
                       }
                     },
@@ -703,7 +703,7 @@ fun OrderBookScreen(
       colors =
         ButtonDefaults.buttonColors(
           containerColor = BagiRataColors.EmeraldPrimary,
-          contentColor = BagiRataColors.Background,
+          contentColor = BagiRataColors.OnPrimary,
         ),
       modifier = Modifier.fillMaxWidth().padding(16.dp).height(54.dp),
     ) {

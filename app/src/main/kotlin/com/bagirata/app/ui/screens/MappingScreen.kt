@@ -259,7 +259,7 @@ fun MappingScreen(
                           text = person.name.firstOrNull()?.uppercase() ?: "?",
                           style = MaterialTheme.typography.labelSmall,
                           fontWeight = FontWeight.Bold,
-                          color = BagiRataColors.Background,
+                          color = BagiRataColors.OnPrimary,
                         )
                       }
                     },
@@ -438,7 +438,7 @@ fun MappingScreen(
       colors =
         ButtonDefaults.buttonColors(
           containerColor = BagiRataColors.EmeraldPrimary,
-          contentColor = BagiRataColors.Background,
+          contentColor = BagiRataColors.OnPrimary,
         ),
       modifier = Modifier.fillMaxWidth().padding(16.dp).height(54.dp),
     ) {

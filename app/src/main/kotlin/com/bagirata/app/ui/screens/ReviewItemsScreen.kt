@@ -342,13 +342,13 @@ fun ReviewItemsScreen(
       colors =
         ButtonDefaults.buttonColors(
           containerColor = BagiRataColors.EmeraldPrimary,
-          contentColor = BagiRataColors.Background,
+          contentColor = BagiRataColors.OnPrimary,
         ),
       modifier = Modifier.fillMaxWidth().padding(16.dp).height(54.dp),
     ) {
       if (uiState.isAutoMatching) {
         CircularProgressIndicator(
-          color = BagiRataColors.Background,
+          color = BagiRataColors.OnPrimary,
           strokeWidth = 2.dp,
           modifier = Modifier.size(20.dp),
         )

@@ -1,6 +1,7 @@
 package com.bagirata.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,11 +19,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,18 +44,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bagirata.app.R
 import com.bagirata.app.data.ApiKeyStore
 import com.bagirata.app.ui.screens.MappingScreen
 import com.bagirata.app.ui.screens.OrderBookScreen
 import com.bagirata.app.ui.screens.ReviewItemsScreen
 import com.bagirata.app.ui.screens.ScanBillScreen
 import com.bagirata.app.ui.screens.SendWhatsAppScreen
+import com.bagirata.app.ui.screens.TransactionHistoryScreen
 import com.bagirata.app.ui.theme.BagiRataColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +78,7 @@ fun BagiRataApp(
   fun navigateBack() {
     when (uiState.currentStep) {
       SplitStep.SCAN -> Unit
+      SplitStep.HISTORY -> viewModel.goToStep(SplitStep.SCAN)
       SplitStep.ORDER_BOOK -> viewModel.goToStep(SplitStep.SCAN)
       SplitStep.REVIEW_ITEMS -> viewModel.goToStep(SplitStep.SCAN)
       SplitStep.MAPPING -> viewModel.goToStep(SplitStep.REVIEW_ITEMS)
@@ -85,39 +93,41 @@ fun BagiRataApp(
   Scaffold(
     containerColor = BagiRataColors.Background,
     topBar = {
-      Column(
-        modifier =
-          Modifier.background(
-            Brush.verticalGradient(
-              colors = listOf(BagiRataColors.SurfaceCard, BagiRataColors.Background)
-            )
-          )
-      ) {
+      Column(modifier = Modifier.background(BagiRataColors.SurfaceCard)) {
         TopAppBar(
-          colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+          colors = TopAppBarDefaults.topAppBarColors(containerColor = BagiRataColors.SurfaceCard),
           title = {
             Row(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              Text(
-                text = "BagiRata",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = BagiRataColors.TextPrimary,
-              )
+              Box(
+                modifier =
+                  Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(BagiRataColors.LogoNavy)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                Image(
+                  painter = painterResource(id = R.drawable.bagirata_logo),
+                  contentDescription = "BagiRata Logo",
+                  contentScale = ContentScale.Fit,
+                  modifier = Modifier.height(26.dp),
+                )
+              }
               Box(
                 modifier =
                   Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(BagiRataColors.EmeraldPrimary.copy(alpha = 0.14f))
+                    .background(BagiRataColors.EmeraldDeep)
                     .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
                     .padding(horizontal = 10.dp, vertical = 3.dp)
               ) {
                 Text(
                   text = uiState.currentStep.title,
                   style = MaterialTheme.typography.labelSmall,
-                  fontWeight = FontWeight.SemiBold,
+                  fontWeight = FontWeight.Bold,
                   color = BagiRataColors.EmeraldPrimary,
                 )
               }
@@ -135,6 +145,26 @@ fun BagiRataApp(
             }
           },
           actions = {
+            IconButton(
+              onClick = {
+                if (uiState.currentStep == SplitStep.HISTORY) {
+                  viewModel.goToStep(SplitStep.SCAN)
+                } else {
+                  viewModel.openHistoryScreen()
+                }
+              }
+            ) {
+              Icon(
+                Icons.Default.History,
+                contentDescription = "Riwayat Transaksi",
+                tint =
+                  if (uiState.currentStep == SplitStep.HISTORY) {
+                    BagiRataColors.EmeraldPrimary
+                  } else {
+                    BagiRataColors.TextMuted
+                  },
+              )
+            }
             IconButton(onClick = { showSettingsDialog = true }) {
               Icon(
                 Icons.Default.Settings,
@@ -145,43 +175,61 @@ fun BagiRataApp(
           },
         )
 
-        if (uiState.currentStep == SplitStep.ORDER_BOOK) {
-          Row(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(BagiRataColors.EmeraldPrimary.copy(alpha = 0.12f))
-                .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Icon(
-              Icons.Default.Mic,
-              contentDescription = null,
-              tint = BagiRataColors.EmeraldPrimary,
-              modifier = Modifier.size(16.dp),
-            )
-            Text(
-              text = "Pra-Bill • Catat & rekam pesanan dulu, auto-map saat struk keluar",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.SemiBold,
-              color = BagiRataColors.EmeraldPrimary,
+        when (uiState.currentStep) {
+          SplitStep.ORDER_BOOK -> {
+            Row(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 16.dp, vertical = 6.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .background(BagiRataColors.EmeraldDeep)
+                  .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                  .padding(horizontal = 12.dp, vertical = 7.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                Icons.Default.Mic,
+                contentDescription = null,
+                tint = BagiRataColors.EmeraldPrimary,
+                modifier = Modifier.size(16.dp),
+              )
+              Text(
+                text = "Pra-Bill • Catat & rekam pesanan dulu, auto-map saat struk keluar",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = BagiRataColors.EmeraldPrimary,
+              )
+            }
+          }
+
+          SplitStep.HISTORY -> Unit
+
+          else -> {
+            StepIndicatorRow(
+              currentStep = uiState.currentStep,
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
           }
-        } else {
-          StepIndicatorRow(
-            currentStep = uiState.currentStep,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-          )
         }
+
+        HorizontalDivider(color = BagiRataColors.BorderSubtle)
       }
     },
   ) { innerPadding ->
     val contentModifier = Modifier.fillMaxSize().padding(innerPadding)
     when (uiState.currentStep) {
+      SplitStep.HISTORY ->
+        TransactionHistoryScreen(
+          uiState = uiState,
+          onOpenTransaction = viewModel::openTransactionFromHistory,
+          onDeleteTransaction = { id -> viewModel.deleteTransactionFromHistory(context, id) },
+          onClearAllHistory = { viewModel.clearAllHistory(context) },
+          onStartNewScan = { viewModel.goToStep(SplitStep.SCAN) },
+          modifier = contentModifier,
+        )
+
       SplitStep.ORDER_BOOK ->
         OrderBookScreen(
           uiState = uiState,
@@ -212,6 +260,7 @@ fun BagiRataApp(
           hasGeminiKey = hasGeminiKey,
           onOpenSettings = { showSettingsDialog = true },
           onOpenOrderBook = { viewModel.openOrderBook(context) },
+          onOpenHistory = { viewModel.openHistoryScreen() },
           onResumeSavedOrderBook = { viewModel.resumeSavedOrderBook() },
           onDiscardOrderBook = { viewModel.discardOrderBook(context) },
           onImageSelected = { uri -> viewModel.scanReceiptImage(context, uri) },
@@ -241,14 +290,14 @@ fun BagiRataApp(
           onToggleAssignee = viewModel::toggleItemAssignee,
           onSplitAllEqually = viewModel::splitAllEqually,
           onRerunAutoMapping = { viewModel.rerunAutoMapping(context) },
-          onNext = { viewModel.goToStep(SplitStep.SEND_WHATSAPP) },
+          onNext = { viewModel.proceedToSendWhatsApp(context) },
           modifier = contentModifier,
         )
 
       SplitStep.SEND_WHATSAPP ->
         SendWhatsAppScreen(
           uiState = uiState,
-          onMarkSent = viewModel::markPersonSent,
+          onMarkSent = { personId -> viewModel.markPersonSent(personId, sent = true, context = context) },
           onLinkPersonContact = { id, name, phone -> viewModel.linkPersonContact(id, name, phone, context) },
           onEnsureNarratives = { force -> viewModel.ensureNarrativesGenerated(context, forceRegenerate = force) },
           onSelectNarrativeMode = { mode -> viewModel.setNarrativeMode(context, mode) },
@@ -282,11 +331,11 @@ private fun GeminiApiKeyDialog(
   AlertDialog(
     onDismissRequest = onDismiss,
     containerColor = BagiRataColors.SurfaceCard,
-    title = { Text("Pengaturan Gemini AI", fontWeight = FontWeight.Bold) },
+    title = { Text("Pengaturan Gemini AI", fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-          text = "Masukkan Gemini API Key dari Google AI Studio (aistudio.google.com/apikey) untuk scan struk, analisis rekaman audio pesanan, dan auto-mapping AI. Kosongkan untuk memakai mode offline.",
+          text = "Masukkan Gemini API Key dari Google AI Studio (aistudio.google.com/apikey) untuk scan struk, analisis rekaman audio pesanan, auto-mapping, dan catatan WA AI. Kosongkan untuk memakai mode offline.",
           style = MaterialTheme.typography.bodySmall,
           color = BagiRataColors.TextMuted,
         )
@@ -328,19 +377,26 @@ private fun StepIndicatorRow(
       val isCompleted = step.stepNumber < currentStep.stepNumber
       val pillColor =
         when {
-          isActive -> BagiRataColors.EmeraldPrimary.copy(alpha = 0.16f)
-          isCompleted -> BagiRataColors.EmeraldPrimary.copy(alpha = 0.08f)
+          isActive -> BagiRataColors.EmeraldDeep
+          isCompleted -> BagiRataColors.SuccessBg
           else -> BagiRataColors.SurfaceElevated
         }
       val borderColor =
         when {
           isActive -> BagiRataColors.EmeraldPrimary
-          isCompleted -> BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f)
+          isCompleted -> BagiRataColors.SuccessGreen.copy(alpha = 0.45f)
+          else -> BagiRataColors.BorderSubtle
+        }
+      val badgeBg =
+        when {
+          isActive -> BagiRataColors.EmeraldPrimary
+          isCompleted -> BagiRataColors.SuccessGreen
           else -> BagiRataColors.BorderSubtle
         }
       val textColor =
         when {
-          isActive || isCompleted -> BagiRataColors.EmeraldPrimary
+          isActive -> BagiRataColors.EmeraldPrimary
+          isCompleted -> BagiRataColors.SuccessGreen
           else -> BagiRataColors.TextMuted
         }
 
@@ -360,14 +416,14 @@ private fun StepIndicatorRow(
             Modifier
               .size(18.dp)
               .clip(CircleShape)
-              .background(if (isActive || isCompleted) BagiRataColors.EmeraldPrimary else BagiRataColors.BorderSubtle),
+              .background(badgeBg),
           contentAlignment = Alignment.Center,
         ) {
           Text(
             text = step.stepNumber.toString(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = if (isActive || isCompleted) BagiRataColors.Background else BagiRataColors.TextPrimary,
+            color = if (isActive || isCompleted) BagiRataColors.OnPrimary else BagiRataColors.TextPrimary,
           )
         }
         Spacer(modifier = Modifier.width(5.dp))

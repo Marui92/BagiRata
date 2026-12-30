@@ -170,11 +170,11 @@ fun SendWhatsAppScreen(
                   Modifier
                     .clip(RoundedCornerShape(50))
                     .background(
-                      if (allSent) BagiRataColors.EmeraldPrimary else BagiRataColors.SurfaceCard
+                      if (allSent) BagiRataColors.SuccessGreen else BagiRataColors.SurfaceCard
                     )
                     .border(
                       1.dp,
-                      if (allSent) BagiRataColors.EmeraldPrimary else BagiRataColors.BorderSubtle,
+                      if (allSent) BagiRataColors.SuccessGreen else BagiRataColors.BorderSubtle,
                       RoundedCornerShape(50),
                     )
                     .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -183,7 +183,7 @@ fun SendWhatsAppScreen(
                   text = "Terkirim ${uiState.sentCount}/${summaries.size}",
                   style = MaterialTheme.typography.labelSmall,
                   fontWeight = FontWeight.Bold,
-                  color = if (allSent) BagiRataColors.Background else BagiRataColors.EmeraldPrimary,
+                  color = if (allSent) BagiRataColors.OnPrimary else BagiRataColors.EmeraldPrimary,
                 )
               }
             }
@@ -509,7 +509,7 @@ fun SendWhatsAppScreen(
                   colors =
                     ButtonDefaults.buttonColors(
                       containerColor = BagiRataColors.AmberWarn,
-                      contentColor = BagiRataColors.Background,
+                      contentColor = BagiRataColors.OnPrimary,
                     ),
                   modifier = Modifier.weight(1f),
                 ) {
@@ -523,11 +523,11 @@ fun SendWhatsAppScreen(
                   onClick = {},
                   enabled = false,
                   shape = RoundedCornerShape(12.dp),
-                  border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f)),
+                  border = BorderStroke(1.dp, BagiRataColors.SuccessGreen.copy(alpha = 0.45f)),
                   colors =
                     ButtonDefaults.outlinedButtonColors(
-                      disabledContainerColor = BagiRataColors.EmeraldDeep.copy(alpha = 0.45f),
-                      disabledContentColor = BagiRataColors.EmeraldPrimary,
+                      disabledContainerColor = BagiRataColors.SuccessBg,
+                      disabledContentColor = BagiRataColors.SuccessGreen,
                     ),
                   modifier = Modifier.weight(1f),
                 ) {
@@ -552,8 +552,8 @@ fun SendWhatsAppScreen(
                   shape = RoundedCornerShape(12.dp),
                   colors =
                     ButtonDefaults.buttonColors(
-                      containerColor = BagiRataColors.EmeraldPrimary,
-                      contentColor = BagiRataColors.Background,
+                      containerColor = BagiRataColors.SuccessGreen,
+                      contentColor = BagiRataColors.OnPrimary,
                     ),
                   modifier = Modifier.weight(1f),
                 ) {

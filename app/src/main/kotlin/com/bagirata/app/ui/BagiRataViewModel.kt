@@ -9,6 +9,7 @@ import com.bagirata.app.audio.GeminiOrderExtractor
 import com.bagirata.app.audio.OfflineTranscriptOrderParser
 import com.bagirata.app.data.ApiKeyStore
 import com.bagirata.app.data.OrderBookStore
+import com.bagirata.app.data.TransactionHistoryStore
 import com.bagirata.app.domain.BillCalculator
 import com.bagirata.app.domain.OrderBookMatcher
 import com.bagirata.app.domain.WhatsAppNarrativeGenerator
@@ -21,7 +22,11 @@ import com.bagirata.app.model.OrderBookSession
 import com.bagirata.app.model.Person
 import com.bagirata.app.model.PersonBillSummary
 import com.bagirata.app.model.PersonNarrative
+import com.bagirata.app.model.TransactionOverviewCalculator
+import com.bagirata.app.model.TransactionOverviewSummary
+import com.bagirata.app.model.TransactionRecord
 import com.bagirata.app.model.WhatsAppNarrativeMode
+import java.util.UUID
 import com.bagirata.app.ocr.GeminiReceiptScanner
 import com.bagirata.app.ocr.ReceiptOcrHelper
 import java.io.File
@@ -34,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class SplitStep(val title: String, val stepNumber: Int) {
+  HISTORY("Riwayat", -1),
   ORDER_BOOK("Book Pesanan", 0),
   SCAN("Scan Struk", 1),
   REVIEW_ITEMS("Cek Item", 2),
@@ -67,6 +73,9 @@ data class BagiRataUiState(
   val narrativeMode: WhatsAppNarrativeMode = WhatsAppNarrativeMode.RANDOM,
   val personNarratives: Map<String, PersonNarrative> = emptyMap(),
   val isGeneratingNarratives: Boolean = false,
+  // Persisted transaction history
+  val activeTransactionId: String? = null,
+  val transactionHistory: List<TransactionRecord> = emptyList(),
 ) {
   val itemsSubtotal: Long
     get() = items.sumOf { it.totalPrice }
@@ -88,6 +97,9 @@ data class BagiRataUiState(
 
   val sentCount: Int
     get() = people.count { it.isSent }
+
+  val transactionOverview: TransactionOverviewSummary
+    get() = TransactionOverviewCalculator.calculate(transactionHistory)
 }
 
 class BagiRataViewModel : ViewModel() {
@@ -102,8 +114,76 @@ class BagiRataViewModel : ViewModel() {
     if (hasInitializedDraft) return
     hasInitializedDraft = true
     val saved = OrderBookStore.loadSession(context)
-    if (saved != null) {
-      _uiState.update { it.copy(savedDraftSession = saved) }
+    val history = TransactionHistoryStore.loadAll(context)
+    _uiState.update {
+      it.copy(
+        savedDraftSession = saved,
+        transactionHistory = history,
+      )
+    }
+  }
+
+  fun openHistoryScreen() {
+    _uiState.update { it.copy(currentStep = SplitStep.HISTORY, scanError = null, audioError = null) }
+  }
+
+  fun proceedToSendWhatsApp(context: Context) {
+    saveCurrentTransactionToHistory(context)
+    _uiState.update { it.copy(currentStep = SplitStep.SEND_WHATSAPP, scanError = null) }
+  }
+
+  fun openTransactionFromHistory(record: TransactionRecord) {
+    lastNarrativeSignature = null
+    _uiState.update { state ->
+      state.copy(
+        activeTransactionId = record.id,
+        billTitle = record.billTitle,
+        items = record.items,
+        people = record.people,
+        extras = record.extras,
+        scannedImageUri = null,
+        personNarratives = emptyMap(),
+        currentStep = SplitStep.SEND_WHATSAPP,
+      )
+    }
+  }
+
+  fun deleteTransactionFromHistory(context: Context, transactionId: String) {
+    val updated = TransactionHistoryStore.delete(context, transactionId)
+    _uiState.update { state ->
+      state.copy(
+        transactionHistory = updated,
+        activeTransactionId = if (state.activeTransactionId == transactionId) null else state.activeTransactionId,
+      )
+    }
+  }
+
+  fun clearAllHistory(context: Context) {
+    TransactionHistoryStore.clearAll(context)
+    _uiState.update { it.copy(transactionHistory = emptyList(), activeTransactionId = null) }
+  }
+
+  private fun saveCurrentTransactionToHistory(context: Context) {
+    val state = _uiState.value
+    if (state.items.isEmpty() || state.people.isEmpty()) return
+    val txId = state.activeTransactionId ?: UUID.randomUUID().toString()
+    val now = System.currentTimeMillis()
+    val record =
+      TransactionRecord(
+        id = txId,
+        billTitle = state.billTitle.ifBlank { "Split Bill BagiRata" },
+        createdAtEpochMs = now,
+        updatedAtEpochMs = now,
+        items = state.items,
+        people = state.people,
+        extras = state.extras,
+      )
+    val updatedHistory = TransactionHistoryStore.upsert(context, record)
+    _uiState.update {
+      it.copy(
+        activeTransactionId = txId,
+        transactionHistory = updatedHistory,
+      )
     }
   }
 
@@ -154,6 +234,9 @@ class BagiRataViewModel : ViewModel() {
     _uiState.update { it.copy(billTitle = title) }
     if (context != null && _uiState.value.hasActiveOrderBook) {
       persistOrderBook(context)
+    }
+    if (context != null && _uiState.value.activeTransactionId != null) {
+      saveCurrentTransactionToHistory(context)
     }
   }
 
@@ -644,6 +727,9 @@ class BagiRataViewModel : ViewModel() {
     if (context != null && _uiState.value.hasActiveOrderBook) {
       persistOrderBook(context)
     }
+    if (context != null && _uiState.value.activeTransactionId != null) {
+      saveCurrentTransactionToHistory(context)
+    }
   }
 
   fun removePerson(personId: String, context: Context? = null) {
@@ -663,6 +749,9 @@ class BagiRataViewModel : ViewModel() {
     }
     if (context != null && _uiState.value.hasActiveOrderBook) {
       persistOrderBook(context)
+    }
+    if (context != null && _uiState.value.activeTransactionId != null) {
+      saveCurrentTransactionToHistory(context)
     }
   }
 
@@ -697,7 +786,7 @@ class BagiRataViewModel : ViewModel() {
     }
   }
 
-  fun markPersonSent(personId: String, sent: Boolean = true) {
+  fun markPersonSent(personId: String, sent: Boolean = true, context: Context? = null) {
     val now = if (sent) System.currentTimeMillis() else null
     _uiState.update { state ->
       state.copy(
@@ -706,6 +795,9 @@ class BagiRataViewModel : ViewModel() {
             if (person.id == personId) person.copy(isSent = sent, sentAtEpochMs = now) else person
           }
       )
+    }
+    if (context != null) {
+      saveCurrentTransactionToHistory(context)
     }
   }
 
@@ -762,7 +854,8 @@ class BagiRataViewModel : ViewModel() {
     if (context != null) {
       OrderBookStore.clearSession(context)
     }
+    val preservedHistory = _uiState.value.transactionHistory
     lastNarrativeSignature = null
-    _uiState.value = BagiRataUiState()
+    _uiState.value = BagiRataUiState(transactionHistory = preservedHistory)
   }
 }
