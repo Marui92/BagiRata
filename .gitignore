@@ -16,3 +16,11 @@
 local.properties
 *.jks
 keystore.properties
+
+# iOS / Xcode / SwiftPM
+ios/.build/
+ios/.swiftpm/
+**/xcuserdata/
+**/DerivedData/
+*.xcscmblueprint
+*.xccheckout
