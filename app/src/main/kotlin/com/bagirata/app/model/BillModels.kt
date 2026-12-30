@@ -19,6 +19,8 @@ data class Person(
   val phoneNumber: String = "",
   val isSent: Boolean = false,
   val sentAtEpochMs: Long? = null,
+  val isPaid: Boolean = false,
+  val paidAtEpochMs: Long? = null,
 ) {
   val hasWhatsAppNumber: Boolean
     get() = Formatters.normalizeWhatsAppNumber(phoneNumber).isNotBlank()

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bagirata.app.model.Formatters
+import com.bagirata.app.model.FriendCircle
 import com.bagirata.app.model.Person
 import com.bagirata.app.ui.BagiRataUiState
 import com.bagirata.app.ui.theme.BagiRataColors
@@ -75,6 +77,7 @@ import com.bagirata.app.whatsapp.WhatsAppSender
 fun MappingScreen(
   uiState: BagiRataUiState,
   onAddPerson: (name: String, phone: String) -> Unit,
+  onApplyCircle: (FriendCircle) -> Unit,
   onLinkPersonContact: (personId: String, name: String?, phone: String) -> Unit,
   onRemovePerson: (personId: String) -> Unit,
   onToggleAssignee: (itemId: String, personId: String) -> Unit,
@@ -187,6 +190,20 @@ fun MappingScreen(
                   color = BagiRataColors.AmberWarn,
                   fontWeight = FontWeight.SemiBold,
                 )
+              }
+            }
+
+            if (uiState.friendCircles.isNotEmpty()) {
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                uiState.friendCircles.forEach { circle ->
+                  AssistChip(
+                    onClick = { onApplyCircle(circle) },
+                    label = { Text("${circle.emoji} + ${circle.name} (${circle.members.size})", style = MaterialTheme.typography.labelSmall) },
+                  )
+                }
               }
             }
 

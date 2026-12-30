@@ -10,26 +10,35 @@ import com.bagirata.app.audio.OfflineTranscriptOrderParser
 import com.bagirata.app.data.ApiKeyStore
 import com.bagirata.app.data.OrderBookStore
 import com.bagirata.app.data.TransactionHistoryStore
+import com.bagirata.app.data.UserFeatureStore
 import com.bagirata.app.domain.BillCalculator
 import com.bagirata.app.domain.OrderBookMatcher
+import com.bagirata.app.domain.TripSettlementCalculator
 import com.bagirata.app.domain.WhatsAppNarrativeGenerator
 import com.bagirata.app.model.BillExtras
 import com.bagirata.app.model.BillItem
 import com.bagirata.app.model.BookedOrderItem
 import com.bagirata.app.model.ExtractedAudioOrders
 import com.bagirata.app.model.Formatters
+import com.bagirata.app.model.FriendCircle
+import com.bagirata.app.model.FriendCircleMember
 import com.bagirata.app.model.OrderBookSession
+import com.bagirata.app.model.PaymentAccount
+import com.bagirata.app.model.PaymentProfile
 import com.bagirata.app.model.Person
 import com.bagirata.app.model.PersonBillSummary
 import com.bagirata.app.model.PersonNarrative
 import com.bagirata.app.model.TransactionOverviewCalculator
 import com.bagirata.app.model.TransactionOverviewSummary
 import com.bagirata.app.model.TransactionRecord
+import com.bagirata.app.model.TripExpense
+import com.bagirata.app.model.TripSession
+import com.bagirata.app.model.TripSettlementSummary
 import com.bagirata.app.model.WhatsAppNarrativeMode
-import java.util.UUID
 import com.bagirata.app.ocr.GeminiReceiptScanner
 import com.bagirata.app.ocr.ReceiptOcrHelper
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +47,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class MainTab(val label: String) {
+  HOME("Beranda"),
+  HISTORY("Riwayat"),
+  GROUPS("Grup"),
+  PROFILE("Profil"),
+}
+
 enum class SplitStep(val title: String, val stepNumber: Int) {
+  TRIP("Mode Trip", -2),
   HISTORY("Riwayat", -1),
   ORDER_BOOK("Book Pesanan", 0),
   SCAN("Scan Struk", 1),
@@ -52,6 +69,7 @@ enum class SplitStep(val title: String, val stepNumber: Int) {
 }
 
 data class BagiRataUiState(
+  val selectedTab: MainTab = MainTab.HOME,
   val currentStep: SplitStep = SplitStep.SCAN,
   val billTitle: String = "Makan Bareng",
   val scannedImageUri: Uri? = null,
@@ -69,14 +87,24 @@ data class BagiRataUiState(
   val isAutoMatching: Boolean = false,
   val autoMatchNotice: String? = null,
   val savedDraftSession: OrderBookSession? = null,
-  // WhatsApp personalized narrative state (auto-enabled in RANDOM mode)
+  // WhatsApp personalized narrative state
   val narrativeMode: WhatsAppNarrativeMode = WhatsAppNarrativeMode.RANDOM,
+  val defaultNarrativeMode: WhatsAppNarrativeMode = WhatsAppNarrativeMode.RANDOM,
   val personNarratives: Map<String, PersonNarrative> = emptyMap(),
   val isGeneratingNarratives: Boolean = false,
-  // Persisted transaction history
+  // Transaction History & Overview
   val activeTransactionId: String? = null,
   val transactionHistory: List<TransactionRecord> = emptyList(),
+  // Payment Profile (Rekening / E-Wallet & QRIS)
+  val paymentProfile: PaymentProfile = PaymentProfile(),
+  // Favorite Friend Circles
+  val friendCircles: List<FriendCircle> = emptyList(),
+  // Multi-Payer Trip / Settlement Mode
+  val tripSession: TripSession = TripSession(),
 ) {
+  val isOnMainHub: Boolean
+    get() = currentStep == SplitStep.SCAN
+
   val itemsSubtotal: Long
     get() = items.sumOf { it.totalPrice }
 
@@ -98,8 +126,17 @@ data class BagiRataUiState(
   val sentCount: Int
     get() = people.count { it.isSent }
 
+  val paidCount: Int
+    get() = people.count { it.isPaid }
+
+  val currentUnpaidAmount: Long
+    get() = summaries.filter { !it.person.isPaid }.sumOf { it.grandTotal }
+
   val transactionOverview: TransactionOverviewSummary
     get() = TransactionOverviewCalculator.calculate(transactionHistory)
+
+  val tripSummary: TripSettlementSummary
+    get() = TripSettlementCalculator.calculate(tripSession.expenses, tripSession.people)
 }
 
 class BagiRataViewModel : ViewModel() {
@@ -107,25 +144,340 @@ class BagiRataViewModel : ViewModel() {
   private val _uiState = MutableStateFlow(BagiRataUiState())
   val uiState: StateFlow<BagiRataUiState> = _uiState.asStateFlow()
 
-  private var hasInitializedDraft = false
+  private var hasInitialized = false
   private var lastNarrativeSignature: String? = null
 
   fun initDraftIfNeeded(context: Context) {
-    if (hasInitializedDraft) return
-    hasInitializedDraft = true
+    if (hasInitialized) return
+    hasInitialized = true
     val saved = OrderBookStore.loadSession(context)
     val history = TransactionHistoryStore.loadAll(context)
+    val paymentProfile = UserFeatureStore.loadPaymentProfile(context)
+    val circles = UserFeatureStore.loadFriendCircles(context)
+    val trip = UserFeatureStore.loadTripSession(context)
+    val defaultMode = UserFeatureStore.loadDefaultNarrativeMode(context)
+
     _uiState.update {
       it.copy(
         savedDraftSession = saved,
         transactionHistory = history,
+        paymentProfile = paymentProfile,
+        friendCircles = circles,
+        tripSession = trip,
+        narrativeMode = defaultMode,
+        defaultNarrativeMode = defaultMode,
       )
     }
   }
 
-  fun openHistoryScreen() {
-    _uiState.update { it.copy(currentStep = SplitStep.HISTORY, scanError = null, audioError = null) }
+  // MARK: - Navigation & Tabs
+
+  fun selectTab(tab: MainTab) {
+    _uiState.update {
+      it.copy(
+        selectedTab = tab,
+        currentStep = SplitStep.SCAN,
+        scanError = null,
+        audioError = null,
+      )
+    }
   }
+
+  fun goToStep(step: SplitStep) {
+    _uiState.update { it.copy(currentStep = step, scanError = null, audioError = null) }
+  }
+
+  fun openHistoryTab() {
+    selectTab(MainTab.HISTORY)
+  }
+
+  fun openTripScreen() {
+    _uiState.update { it.copy(currentStep = SplitStep.TRIP, scanError = null) }
+  }
+
+  fun openOrderBook(context: Context) {
+    val state = _uiState.value
+    if (!state.hasActiveOrderBook && state.people.isEmpty() && state.savedDraftSession != null) {
+      resumeSavedOrderBook()
+      return
+    }
+    _uiState.update { it.copy(currentStep = SplitStep.ORDER_BOOK, audioError = null) }
+    persistOrderBook(context)
+  }
+
+  fun resumeSavedOrderBook() {
+    val saved = _uiState.value.savedDraftSession ?: return
+    _uiState.update {
+      it.copy(
+        billTitle = saved.billTitle,
+        people = saved.people,
+        bookedOrders = saved.bookedOrders,
+        audioTranscripts = saved.transcriptNotes,
+        savedDraftSession = null,
+        currentStep = SplitStep.ORDER_BOOK,
+        audioError = null,
+      )
+    }
+  }
+
+  fun discardOrderBook(context: Context) {
+    OrderBookStore.clearSession(context)
+    _uiState.update {
+      it.copy(
+        bookedOrders = emptyList(),
+        audioTranscripts = emptyList(),
+        audioError = null,
+        autoMatchNotice = null,
+        savedDraftSession = null,
+        currentStep = if (it.currentStep == SplitStep.ORDER_BOOK) SplitStep.SCAN else it.currentStep,
+      )
+    }
+  }
+
+  fun updateBillTitle(title: String, context: Context? = null) {
+    _uiState.update { it.copy(billTitle = title) }
+    if (context != null && _uiState.value.hasActiveOrderBook) {
+      persistOrderBook(context)
+    }
+  }
+
+  // MARK: - Payment Profile (Rekening / E-Wallet & QRIS)
+
+  fun addPaymentAccount(context: Context, provider: String, accountNumber: String, accountHolder: String) {
+    val cleanProv = provider.trim()
+    val cleanNum = accountNumber.trim()
+    if (cleanProv.isBlank() || cleanNum.isBlank()) return
+    val newAcc =
+      PaymentAccount(
+        provider = cleanProv,
+        accountNumber = cleanNum,
+        accountHolder = accountHolder.trim(),
+        isEnabled = true,
+      )
+    val updated = _uiState.value.paymentProfile.copy(accounts = _uiState.value.paymentProfile.accounts + newAcc)
+    UserFeatureStore.savePaymentProfile(context, updated)
+    _uiState.update { it.copy(paymentProfile = updated) }
+  }
+
+  fun togglePaymentAccount(context: Context, accountId: String) {
+    val updatedAccounts =
+      _uiState.value.paymentProfile.accounts.map { acc ->
+        if (acc.id == accountId) acc.copy(isEnabled = !acc.isEnabled) else acc
+      }
+    val updated = _uiState.value.paymentProfile.copy(accounts = updatedAccounts)
+    UserFeatureStore.savePaymentProfile(context, updated)
+    _uiState.update { it.copy(paymentProfile = updated) }
+  }
+
+  fun deletePaymentAccount(context: Context, accountId: String) {
+    val updatedAccounts = _uiState.value.paymentProfile.accounts.filterNot { it.id == accountId }
+    val updated = _uiState.value.paymentProfile.copy(accounts = updatedAccounts)
+    UserFeatureStore.savePaymentProfile(context, updated)
+    _uiState.update { it.copy(paymentProfile = updated) }
+  }
+
+  fun setIncludePaymentInWhatsApp(context: Context, include: Boolean) {
+    val updated = _uiState.value.paymentProfile.copy(includeInWhatsApp = include)
+    UserFeatureStore.savePaymentProfile(context, updated)
+    _uiState.update { it.copy(paymentProfile = updated) }
+  }
+
+  fun saveQrisImage(context: Context, sourceUri: Uri) {
+    viewModelScope.launch {
+      val savedPath =
+        withContext(Dispatchers.IO) {
+          runCatching {
+            val qrisDir = File(context.filesDir, "qris").apply { mkdirs() }
+            val target = File(qrisDir, "my_qris.jpg")
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+              target.outputStream().use { output -> input.copyTo(output) }
+            }
+            target.absolutePath
+          }.getOrNull()
+        }
+      if (savedPath != null) {
+        val updated = _uiState.value.paymentProfile.copy(qrisImagePath = savedPath)
+        UserFeatureStore.savePaymentProfile(context, updated)
+        _uiState.update { it.copy(paymentProfile = updated) }
+      }
+    }
+  }
+
+  fun clearQrisImage(context: Context) {
+    _uiState.value.paymentProfile.qrisImagePath?.let { path ->
+      runCatching { File(path).delete() }
+    }
+    val updated = _uiState.value.paymentProfile.copy(qrisImagePath = null)
+    UserFeatureStore.savePaymentProfile(context, updated)
+    _uiState.update { it.copy(paymentProfile = updated) }
+  }
+
+  fun getShareableQrisUri(context: Context): Uri? {
+    val path = _uiState.value.paymentProfile.qrisImagePath ?: return null
+    val srcFile = File(path)
+    if (!srcFile.exists()) return null
+    return runCatching {
+      val imagesDir = File(context.cacheDir, "images").apply { mkdirs() }
+      val shareFile = File(imagesDir, "bagirata_qris.jpg")
+      srcFile.copyTo(shareFile, overwrite = true)
+      FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", shareFile)
+    }.getOrNull()
+  }
+
+  fun setDefaultNarrativeMode(context: Context, mode: WhatsAppNarrativeMode) {
+    UserFeatureStore.saveDefaultNarrativeMode(context, mode)
+    _uiState.update { it.copy(defaultNarrativeMode = mode, narrativeMode = mode) }
+  }
+
+  // MARK: - Favorite Friend Circles
+
+  fun createFriendCircle(context: Context, name: String, emoji: String = "👥") {
+    val clean = name.trim()
+    if (clean.isBlank()) return
+    val circle = FriendCircle(name = clean, emoji = emoji.ifBlank { "👥" })
+    val updated = listOf(circle) + _uiState.value.friendCircles
+    UserFeatureStore.saveFriendCircles(context, updated)
+    _uiState.update { it.copy(friendCircles = updated) }
+  }
+
+  fun deleteFriendCircle(context: Context, circleId: String) {
+    val updated = _uiState.value.friendCircles.filterNot { it.id == circleId }
+    UserFeatureStore.saveFriendCircles(context, updated)
+    _uiState.update { it.copy(friendCircles = updated) }
+  }
+
+  fun addMemberToCircle(context: Context, circleId: String, name: String, phoneNumber: String) {
+    val cleanName = name.trim()
+    val normPhone = Formatters.normalizeWhatsAppNumber(phoneNumber)
+    if (cleanName.isBlank() || normPhone.isBlank()) return
+    val updated =
+      _uiState.value.friendCircles.map { circle ->
+        if (circle.id == circleId) {
+          val exists = circle.members.any { Formatters.normalizeWhatsAppNumber(it.phoneNumber) == normPhone }
+          if (exists) circle
+          else circle.copy(members = circle.members + FriendCircleMember(name = cleanName, phoneNumber = phoneNumber.trim()))
+        } else {
+          circle
+        }
+      }
+    UserFeatureStore.saveFriendCircles(context, updated)
+    _uiState.update { it.copy(friendCircles = updated) }
+  }
+
+  fun removeMemberFromCircle(context: Context, circleId: String, memberId: String) {
+    val updated =
+      _uiState.value.friendCircles.map { circle ->
+        if (circle.id == circleId) {
+          circle.copy(members = circle.members.filterNot { it.id == memberId })
+        } else {
+          circle
+        }
+      }
+    UserFeatureStore.saveFriendCircles(context, updated)
+    _uiState.update { it.copy(friendCircles = updated) }
+  }
+
+  fun applyCircleToCurrentBill(circle: FriendCircle, context: Context) {
+    for (member in circle.members) {
+      addPerson(member.name, member.phoneNumber, context)
+    }
+  }
+
+  // MARK: - Multi-Payer Trip / Settlement Mode
+
+  fun updateTripTitle(context: Context, title: String) {
+    val updated = _uiState.value.tripSession.copy(title = title)
+    UserFeatureStore.saveTripSession(context, updated)
+    _uiState.update { it.copy(tripSession = updated) }
+  }
+
+  fun addTripPerson(context: Context, name: String, phoneNumber: String) {
+    val cleanName = name.trim()
+    if (cleanName.isBlank()) return
+    val norm = Formatters.normalizeWhatsAppNumber(phoneNumber)
+    val current = _uiState.value.tripSession.people
+    val duplicate =
+      if (norm.isNotBlank()) current.any { Formatters.normalizeWhatsAppNumber(it.phoneNumber) == norm }
+      else current.any { it.name.equals(cleanName, ignoreCase = true) }
+    if (duplicate) return
+
+    val updated = _uiState.value.tripSession.copy(people = current + Person(name = cleanName, phoneNumber = phoneNumber.trim()))
+    UserFeatureStore.saveTripSession(context, updated)
+    _uiState.update { it.copy(tripSession = updated) }
+  }
+
+  fun applyCircleToTrip(circle: FriendCircle, context: Context) {
+    for (m in circle.members) {
+      addTripPerson(context, m.name, m.phoneNumber)
+    }
+  }
+
+  fun removeTripPerson(context: Context, personId: String) {
+    val current = _uiState.value.tripSession
+    val updatedPeople = current.people.filterNot { it.id == personId }
+    val updatedExpenses =
+      current.expenses
+        .filterNot { it.paidByPersonId == personId }
+        .map { exp -> exp.copy(splitAmongPersonIds = exp.splitAmongPersonIds - personId) }
+        .filter { it.splitAmongPersonIds.isNotEmpty() }
+    val updated = current.copy(people = updatedPeople, expenses = updatedExpenses)
+    UserFeatureStore.saveTripSession(context, updated)
+    _uiState.update { it.copy(tripSession = updated) }
+  }
+
+  fun addTripExpense(
+    context: Context,
+    title: String,
+    amount: Long,
+    paidByPersonId: String,
+    splitAmongPersonIds: Set<String>,
+  ) {
+    if (title.isBlank() || amount <= 0L || splitAmongPersonIds.isEmpty()) return
+    val exp =
+      TripExpense(
+        title = title.trim(),
+        amount = amount,
+        paidByPersonId = paidByPersonId,
+        splitAmongPersonIds = splitAmongPersonIds,
+      )
+    val updated = _uiState.value.tripSession.copy(expenses = listOf(exp) + _uiState.value.tripSession.expenses)
+    UserFeatureStore.saveTripSession(context, updated)
+    _uiState.update { it.copy(tripSession = updated) }
+  }
+
+  fun deleteTripExpense(context: Context, expenseId: String) {
+    val updated = _uiState.value.tripSession.copy(expenses = _uiState.value.tripSession.expenses.filterNot { it.id == expenseId })
+    UserFeatureStore.saveTripSession(context, updated)
+    _uiState.update { it.copy(tripSession = updated) }
+  }
+
+  fun loadDemoTrip(context: Context) {
+    val budi = Person(name = "Budi", phoneNumber = "081234567890")
+    val ani = Person(name = "Ani", phoneNumber = "081298765432")
+    val reza = Person(name = "Reza", phoneNumber = "081355566677")
+    val allIds = setOf(budi.id, ani.id, reza.id)
+    val demo =
+      TripSession(
+        title = "Roadtrip Bandung",
+        people = listOf(budi, ani, reza),
+        expenses =
+          listOf(
+            TripExpense(title = "Makan Siang Sate Pak Manto", amount = 300000L, paidByPersonId = budi.id, splitAmongPersonIds = allIds),
+            TripExpense(title = "Kopi & Dessert", amount = 90000L, paidByPersonId = ani.id, splitAmongPersonIds = allIds),
+            TripExpense(title = "Tol & Parkir", amount = 60000L, paidByPersonId = reza.id, splitAmongPersonIds = allIds),
+          ),
+      )
+    UserFeatureStore.saveTripSession(context, demo)
+    _uiState.update { it.copy(tripSession = demo) }
+  }
+
+  fun resetTrip(context: Context) {
+    val empty = TripSession()
+    UserFeatureStore.saveTripSession(context, empty)
+    _uiState.update { it.copy(tripSession = empty) }
+  }
+
+  // MARK: - Transaction History & Paid Status
 
   fun proceedToSendWhatsApp(context: Context) {
     saveCurrentTransactionToHistory(context)
@@ -187,59 +539,6 @@ class BagiRataViewModel : ViewModel() {
     }
   }
 
-  fun goToStep(step: SplitStep) {
-    _uiState.update { it.copy(currentStep = step, scanError = null, audioError = null) }
-  }
-
-  fun openOrderBook(context: Context) {
-    val state = _uiState.value
-    if (!state.hasActiveOrderBook && state.people.isEmpty() && state.savedDraftSession != null) {
-      resumeSavedOrderBook()
-      return
-    }
-    _uiState.update { it.copy(currentStep = SplitStep.ORDER_BOOK, audioError = null) }
-    persistOrderBook(context)
-  }
-
-  fun resumeSavedOrderBook() {
-    val saved = _uiState.value.savedDraftSession ?: return
-    _uiState.update {
-      it.copy(
-        billTitle = saved.billTitle,
-        people = saved.people,
-        bookedOrders = saved.bookedOrders,
-        audioTranscripts = saved.transcriptNotes,
-        savedDraftSession = null,
-        currentStep = SplitStep.ORDER_BOOK,
-        audioError = null,
-      )
-    }
-  }
-
-  fun discardOrderBook(context: Context) {
-    OrderBookStore.clearSession(context)
-    _uiState.update {
-      it.copy(
-        bookedOrders = emptyList(),
-        audioTranscripts = emptyList(),
-        audioError = null,
-        autoMatchNotice = null,
-        savedDraftSession = null,
-        currentStep = if (it.currentStep == SplitStep.ORDER_BOOK) SplitStep.SCAN else it.currentStep,
-      )
-    }
-  }
-
-  fun updateBillTitle(title: String, context: Context? = null) {
-    _uiState.update { it.copy(billTitle = title) }
-    if (context != null && _uiState.value.hasActiveOrderBook) {
-      persistOrderBook(context)
-    }
-    if (context != null && _uiState.value.activeTransactionId != null) {
-      saveCurrentTransactionToHistory(context)
-    }
-  }
-
   // MARK: - Order Book & Audio Processing
 
   fun processRecordedAudio(context: Context, audioFile: File) {
@@ -249,7 +548,7 @@ class BagiRataViewModel : ViewModel() {
       _uiState.update {
         it.copy(
           isProcessingAudio = false,
-          audioError = "Gemini API Key belum diatur. Atur API Key di Pengaturan untuk analisis rekaman audio AI, atau gunakan mode suara offline.",
+          audioError = "Gemini API Key belum diatur. Atur API Key di tab Profil untuk analisis rekaman audio AI, atau gunakan mode suara offline.",
         )
       }
       return
@@ -263,9 +562,7 @@ class BagiRataViewModel : ViewModel() {
       audioFile.delete()
 
       result
-        .onSuccess { extracted ->
-          mergeExtractedOrders(context, extracted)
-        }
+        .onSuccess { extracted -> mergeExtractedOrders(context, extracted) }
         .onFailure { err ->
           _uiState.update {
             it.copy(
@@ -319,11 +616,8 @@ class BagiRataViewModel : ViewModel() {
       }
 
       val updatedTranscripts =
-        if (extracted.transcript.isNotBlank()) {
-          state.audioTranscripts + extracted.transcript
-        } else {
-          state.audioTranscripts
-        }
+        if (extracted.transcript.isNotBlank()) state.audioTranscripts + extracted.transcript
+        else state.audioTranscripts
 
       state.copy(
         isProcessingAudio = false,
@@ -341,50 +635,23 @@ class BagiRataViewModel : ViewModel() {
     persistOrderBook(context)
   }
 
-  fun addBookedOrder(
-    context: Context,
-    name: String,
-    quantity: Int,
-    personIds: Set<String>,
-    isShared: Boolean,
-  ) {
+  fun addBookedOrder(context: Context, name: String, quantity: Int, personIds: Set<String>, isShared: Boolean) {
     val clean = name.trim()
     if (clean.isBlank()) return
-    val order =
-      BookedOrderItem(
-        name = clean,
-        quantity = quantity.coerceAtLeast(1),
-        personIds = personIds,
-        isShared = isShared || personIds.size > 1,
-      )
+    val order = BookedOrderItem(name = clean, quantity = quantity.coerceAtLeast(1), personIds = personIds, isShared = isShared || personIds.size > 1)
     _uiState.update { it.copy(bookedOrders = it.bookedOrders + order) }
     persistOrderBook(context)
   }
 
-  fun updateBookedOrder(
-    context: Context,
-    id: String,
-    name: String,
-    quantity: Int,
-    personIds: Set<String>,
-    isShared: Boolean,
-  ) {
+  fun updateBookedOrder(context: Context, id: String, name: String, quantity: Int, personIds: Set<String>, isShared: Boolean) {
     val clean = name.trim()
     if (clean.isBlank()) return
     _uiState.update { state ->
       state.copy(
         bookedOrders =
           state.bookedOrders.map { order ->
-            if (order.id == id) {
-              order.copy(
-                name = clean,
-                quantity = quantity.coerceAtLeast(1),
-                personIds = personIds,
-                isShared = isShared || personIds.size > 1,
-              )
-            } else {
-              order
-            }
+            if (order.id == id) order.copy(name = clean, quantity = quantity.coerceAtLeast(1), personIds = personIds, isShared = isShared || personIds.size > 1)
+            else order
           }
       )
     }
@@ -392,9 +659,7 @@ class BagiRataViewModel : ViewModel() {
   }
 
   fun deleteBookedOrder(context: Context, id: String) {
-    _uiState.update { state ->
-      state.copy(bookedOrders = state.bookedOrders.filterNot { it.id == id })
-    }
+    _uiState.update { state -> state.copy(bookedOrders = state.bookedOrders.filterNot { it.id == id }) }
     persistOrderBook(context)
   }
 
@@ -404,8 +669,7 @@ class BagiRataViewModel : ViewModel() {
         bookedOrders =
           state.bookedOrders.map { order ->
             if (order.id == orderId) {
-              val updated =
-                if (personId in order.personIds) order.personIds - personId else order.personIds + personId
+              val updated = if (personId in order.personIds) order.personIds - personId else order.personIds + personId
               order.copy(personIds = updated, isShared = updated.size > 1)
             } else {
               order
@@ -419,19 +683,14 @@ class BagiRataViewModel : ViewModel() {
   fun loadDemoOrderBook(context: Context) {
     val budi = Person(name = "Budi", phoneNumber = "081234567890")
     val ani = Person(name = "Ani", phoneNumber = "081298765432")
-    val reza = Person(name = "Reza", phoneNumber = "") // Contoh peserta dari audio belum link WA
+    val reza = Person(name = "Reza", phoneNumber = "")
 
     val demoBooked =
       listOf(
         BookedOrderItem(name = "Nasi Goreng Spesial", quantity = 1, personIds = setOf(budi.id), isShared = false),
         BookedOrderItem(name = "Nasi Goreng Spesial", quantity = 1, personIds = setOf(reza.id), isShared = false),
         BookedOrderItem(name = "Ayam Bakar Madu", quantity = 1, personIds = setOf(ani.id), isShared = false),
-        BookedOrderItem(
-          name = "Pizza Margherita",
-          quantity = 1,
-          personIds = setOf(budi.id, ani.id, reza.id),
-          isShared = true,
-        ),
+        BookedOrderItem(name = "Pizza Margherita", quantity = 1, personIds = setOf(budi.id, ani.id, reza.id), isShared = true),
         BookedOrderItem(name = "Es Teh Manis", quantity = 2, personIds = setOf(budi.id), isShared = false),
         BookedOrderItem(name = "Es Teh Manis", quantity = 1, personIds = setOf(ani.id), isShared = false),
         BookedOrderItem(name = "Kopi Susu Gula Aren", quantity = 1, personIds = setOf(reza.id), isShared = false),
@@ -475,6 +734,7 @@ class BagiRataViewModel : ViewModel() {
         isScanning = true,
         scanError = null,
         autoMatchNotice = null,
+        activeTransactionId = null,
       )
     }
 
@@ -549,7 +809,6 @@ class BagiRataViewModel : ViewModel() {
     viewModelScope.launch {
       val state = _uiState.value
       val geminiKey = ApiKeyStore.getGeminiApiKey(context)
-      // Reset previous assignments before re-matching cleanly
       val baseItems = state.items.map { it.copy(assignedPersonIds = emptySet(), autoMappedFromAudio = false) }
       val matchResult =
         OrderBookMatcher.matchReceiptToOrderBook(
@@ -600,6 +859,7 @@ class BagiRataViewModel : ViewModel() {
         extras = BillExtras(),
         scanError = null,
         autoMatchNotice = null,
+        activeTransactionId = null,
         currentStep = SplitStep.REVIEW_ITEMS,
       )
     }
@@ -621,6 +881,7 @@ class BagiRataViewModel : ViewModel() {
         extras = BillExtras(taxAmount = 26900L, serviceAmount = 13450L, discountAmount = 0L),
         scanError = null,
         autoMatchNotice = null,
+        activeTransactionId = null,
         currentStep = SplitStep.REVIEW_ITEMS,
       )
     }
@@ -638,20 +899,15 @@ class BagiRataViewModel : ViewModel() {
       state.copy(
         items =
           state.items.map { item ->
-            if (item.id == id) {
-              item.copy(name = name.trim(), quantity = quantity.coerceAtLeast(1), totalPrice = totalPrice)
-            } else {
-              item
-            }
+            if (item.id == id) item.copy(name = name.trim(), quantity = quantity.coerceAtLeast(1), totalPrice = totalPrice)
+            else item
           }
       )
     }
   }
 
   fun deleteItem(id: String) {
-    _uiState.update { state ->
-      state.copy(items = state.items.filterNot { it.id == id })
-    }
+    _uiState.update { state -> state.copy(items = state.items.filterNot { it.id == id }) }
   }
 
   fun updateExtras(taxAmount: Long, serviceAmount: Long, discountAmount: Long) {
@@ -680,7 +936,6 @@ class BagiRataViewModel : ViewModel() {
         }
       if (alreadyExistsByPhone) return
 
-      // If a temporary audio person with the same name exists without a phone number, link it automatically!
       val tempMatch =
         currentPeople.firstOrNull {
           !it.hasWhatsAppNumber &&
@@ -698,15 +953,10 @@ class BagiRataViewModel : ViewModel() {
 
     val person = Person(name = cleanName, phoneNumber = phoneNumber.trim())
     _uiState.update { it.copy(people = it.people + person) }
-    if (context != null) persistOrderBook(context)
+    if (context != null && _uiState.value.hasActiveOrderBook) persistOrderBook(context)
   }
 
-  fun linkPersonContact(
-    personId: String,
-    newName: String? = null,
-    phoneNumber: String,
-    context: Context? = null,
-  ) {
+  fun linkPersonContact(personId: String, newName: String? = null, phoneNumber: String, context: Context? = null) {
     val normalizedPhone = Formatters.normalizeWhatsAppNumber(phoneNumber)
     if (normalizedPhone.isBlank()) return
     _uiState.update { state ->
@@ -724,22 +974,15 @@ class BagiRataViewModel : ViewModel() {
           }
       )
     }
-    if (context != null && _uiState.value.hasActiveOrderBook) {
-      persistOrderBook(context)
-    }
-    if (context != null && _uiState.value.activeTransactionId != null) {
-      saveCurrentTransactionToHistory(context)
-    }
+    if (context != null && _uiState.value.hasActiveOrderBook) persistOrderBook(context)
+    if (context != null && _uiState.value.activeTransactionId != null) saveCurrentTransactionToHistory(context)
   }
 
   fun removePerson(personId: String, context: Context? = null) {
     _uiState.update { state ->
       state.copy(
         people = state.people.filterNot { it.id == personId },
-        items =
-          state.items.map { item ->
-            item.copy(assignedPersonIds = item.assignedPersonIds - personId)
-          },
+        items = state.items.map { item -> item.copy(assignedPersonIds = item.assignedPersonIds - personId) },
         bookedOrders =
           state.bookedOrders.map { order ->
             val updated = order.personIds - personId
@@ -747,12 +990,7 @@ class BagiRataViewModel : ViewModel() {
           },
       )
     }
-    if (context != null && _uiState.value.hasActiveOrderBook) {
-      persistOrderBook(context)
-    }
-    if (context != null && _uiState.value.activeTransactionId != null) {
-      saveCurrentTransactionToHistory(context)
-    }
+    if (context != null && _uiState.value.hasActiveOrderBook) persistOrderBook(context)
   }
 
   fun toggleItemAssignee(itemId: String, personId: String) {
@@ -761,12 +999,7 @@ class BagiRataViewModel : ViewModel() {
         items =
           state.items.map { item ->
             if (item.id == itemId) {
-              val updated =
-                if (personId in item.assignedPersonIds) {
-                  item.assignedPersonIds - personId
-                } else {
-                  item.assignedPersonIds + personId
-                }
+              val updated = if (personId in item.assignedPersonIds) item.assignedPersonIds - personId else item.assignedPersonIds + personId
               item.copy(assignedPersonIds = updated, autoMappedFromAudio = false)
             } else {
               item
@@ -780,9 +1013,7 @@ class BagiRataViewModel : ViewModel() {
     val allPersonIds = _uiState.value.people.map { it.id }.toSet()
     if (allPersonIds.isEmpty()) return
     _uiState.update { state ->
-      state.copy(
-        items = state.items.map { it.copy(assignedPersonIds = allPersonIds, autoMappedFromAudio = false) }
-      )
+      state.copy(items = state.items.map { it.copy(assignedPersonIds = allPersonIds, autoMappedFromAudio = false) })
     }
   }
 
@@ -796,9 +1027,27 @@ class BagiRataViewModel : ViewModel() {
           }
       )
     }
-    if (context != null) {
-      saveCurrentTransactionToHistory(context)
+    if (context != null) saveCurrentTransactionToHistory(context)
+  }
+
+  fun togglePersonPaid(personId: String, context: Context? = null) {
+    _uiState.update { state ->
+      state.copy(
+        people =
+          state.people.map { person ->
+            if (person.id == personId) {
+              val nextPaid = !person.isPaid
+              person.copy(
+                isPaid = nextPaid,
+                paidAtEpochMs = if (nextPaid) System.currentTimeMillis() else null,
+              )
+            } else {
+              person
+            }
+          }
+      )
     }
+    if (context != null) saveCurrentTransactionToHistory(context)
   }
 
   fun setNarrativeMode(context: Context, mode: WhatsAppNarrativeMode) {
@@ -823,9 +1072,7 @@ class BagiRataViewModel : ViewModel() {
           "${s.person.id}:${s.items.joinToString(",") { "${it.item.name}:${it.item.quantity}/${it.splitCount}" }}"
         }
 
-    if (!forceRegenerate && signature == lastNarrativeSignature && state.personNarratives.isNotEmpty()) {
-      return
-    }
+    if (!forceRegenerate && signature == lastNarrativeSignature && state.personNarratives.isNotEmpty()) return
     if (state.isGeneratingNarratives && !forceRegenerate) return
 
     lastNarrativeSignature = signature
@@ -854,8 +1101,18 @@ class BagiRataViewModel : ViewModel() {
     if (context != null) {
       OrderBookStore.clearSession(context)
     }
-    val preservedHistory = _uiState.value.transactionHistory
+    val s = _uiState.value
     lastNarrativeSignature = null
-    _uiState.value = BagiRataUiState(transactionHistory = preservedHistory)
+    _uiState.value =
+      BagiRataUiState(
+        selectedTab = MainTab.HOME,
+        currentStep = SplitStep.SCAN,
+        narrativeMode = s.defaultNarrativeMode,
+        defaultNarrativeMode = s.defaultNarrativeMode,
+        transactionHistory = s.transactionHistory,
+        paymentProfile = s.paymentProfile,
+        friendCircles = s.friendCircles,
+        tripSession = s.tripSession,
+      )
   }
 }

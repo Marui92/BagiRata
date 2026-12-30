@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,11 +36,13 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -75,6 +78,7 @@ import com.bagirata.app.model.PersonBillSummary
 import com.bagirata.app.model.WhatsAppNarrativeMode
 import com.bagirata.app.ui.BagiRataUiState
 import com.bagirata.app.ui.theme.BagiRataColors
+import com.bagirata.app.whatsapp.ReceiptCardRenderer
 import com.bagirata.app.whatsapp.WhatsAppSender
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -85,6 +89,7 @@ import java.util.Locale
 fun SendWhatsAppScreen(
   uiState: BagiRataUiState,
   onMarkSent: (personId: String) -> Unit,
+  onTogglePaid: (personId: String) -> Unit,
   onLinkPersonContact: (personId: String, name: String?, phone: String) -> Unit,
   onEnsureNarratives: (forceRegenerate: Boolean) -> Unit,
   onSelectNarrativeMode: (WhatsAppNarrativeMode) -> Unit,
@@ -96,7 +101,6 @@ fun SendWhatsAppScreen(
   var linkingPerson by remember { mutableStateOf<Person?>(null) }
   var pendingResendTarget by remember { mutableStateOf<Pair<PersonBillSummary, String>?>(null) }
 
-  // Auto-generate personalized narratives upon entering SendWhatsAppScreen (enabled by default in RANDOM mode)
   LaunchedEffect(summaries.size, uiState.narrativeMode) {
     if (uiState.narrativeMode != WhatsAppNarrativeMode.OFF && summaries.isNotEmpty()) {
       onEnsureNarratives(false)
@@ -114,7 +118,7 @@ fun SendWhatsAppScreen(
       }
     }
 
-  fun launchWhatsAppForPerson(summary: PersonBillSummary, message: String) {
+  fun launchWhatsAppForPerson(summary: PersonBillSummary, message: String, markAsSent: Boolean = true) {
     val launched =
       WhatsAppSender.openWhatsAppChat(
         context = context,
@@ -123,7 +127,7 @@ fun SendWhatsAppScreen(
         imageUri = uiState.scannedImageUri,
       )
     if (launched) {
-      onMarkSent(summary.person.id)
+      if (markAsSent) onMarkSent(summary.person.id)
     } else {
       Toast.makeText(context, "WhatsApp tidak ditemukan di perangkat", Toast.LENGTH_SHORT).show()
     }
@@ -135,40 +139,38 @@ fun SendWhatsAppScreen(
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      // Header Summary Card with Sent & Paid Progress
       item {
-        val allSent = summaries.isNotEmpty() && uiState.sentCount == summaries.size
+        val allPaid = summaries.isNotEmpty() && uiState.paidCount == summaries.size
         Box(
           modifier =
             Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(24.dp))
               .background(
-                Brush.linearGradient(
-                  listOf(Color(0xFF0EA5E9), Color(0xFF0284C7), Color(0xFF0369A1))
-                )
+                Brush.linearGradient(listOf(Color(0xFF0EA5E9), Color(0xFF0284C7), Color(0xFF0369A1)))
               )
               .padding(20.dp),
         ) {
-          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = uiState.billTitle.ifBlank { "Ringkasan Tagihan" },
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
-                modifier = Modifier.weight(1f),
-              )
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+              text = uiState.billTitle.ifBlank { "Ringkasan Tagihan" },
+              style = MaterialTheme.typography.titleLarge,
+              fontWeight = FontWeight.ExtraBold,
+              color = Color.White,
+            )
+            Text(
+              text = "Total Struk: ${Formatters.formatRupiah(uiState.billGrandTotal)}  •  ${summaries.size} Orang",
+              style = MaterialTheme.typography.bodyMedium,
+              color = Color.White.copy(alpha = 0.92f),
+              fontWeight = FontWeight.SemiBold,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               Box(
                 modifier =
                   Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(
-                      if (allSent) BagiRataColors.SuccessGreen else Color.White.copy(alpha = 0.22f)
-                    )
+                    .background(Color.White.copy(alpha = 0.22f))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
               ) {
                 Text(
@@ -178,17 +180,27 @@ fun SendWhatsAppScreen(
                   color = Color.White,
                 )
               }
+              Box(
+                modifier =
+                  Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (allPaid) BagiRataColors.SuccessGreen else BagiRataColors.BrandCoral)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+              ) {
+                Text(
+                  text =
+                    if (allPaid) "Semua Lunas ✓"
+                    else "Lunas ${uiState.paidCount}/${summaries.size} • Sisa ${Formatters.formatRupiah(uiState.currentUnpaidAmount)}",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = Color.White,
+                )
+              }
             }
-            Text(
-              text = "Total Struk: ${Formatters.formatRupiah(uiState.billGrandTotal)}  •  ${summaries.size} Orang",
-              style = MaterialTheme.typography.bodyMedium,
-              color = Color.White.copy(alpha = 0.92f),
-              fontWeight = FontWeight.SemiBold,
-            )
-            if (uiState.scannedImageUri != null) {
+            if (uiState.paymentProfile.includeInWhatsApp && uiState.paymentProfile.activeAccounts.isNotEmpty()) {
               Text(
-                text = "Foto struk asli akan ikut dilampirkan saat kirim ke WhatsApp",
-                style = MaterialTheme.typography.bodySmall,
+                text = "💳 Info rekening otomatis disertakan (${uiState.paymentProfile.activeAccounts.size} rekening aktif)",
+                style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFFBAE6FD),
               )
             }
@@ -210,16 +222,8 @@ fun SendWhatsAppScreen(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                Icon(
-                  Icons.Default.AutoAwesome,
-                  contentDescription = null,
-                  tint = BagiRataColors.CyanAccent,
-                  modifier = Modifier.size(16.dp),
-                )
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BagiRataColors.CyanAccent, modifier = Modifier.size(16.dp))
                 Text(
                   text = "Catatan Personal di Pesan WA",
                   style = MaterialTheme.typography.titleSmall,
@@ -230,22 +234,13 @@ fun SendWhatsAppScreen(
 
               if (uiState.narrativeMode != WhatsAppNarrativeMode.OFF) {
                 if (uiState.isGeneratingNarratives) {
-                  CircularProgressIndicator(
-                    color = BagiRataColors.CyanAccent,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(18.dp),
-                  )
+                  CircularProgressIndicator(color = BagiRataColors.CyanAccent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                 } else {
                   TextButton(
                     onClick = { onEnsureNarratives(true) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                   ) {
-                    Icon(
-                      Icons.Default.Refresh,
-                      contentDescription = "Acak Ulang",
-                      tint = BagiRataColors.CyanAccent,
-                      modifier = Modifier.size(16.dp),
-                    )
+                    Icon(Icons.Default.Refresh, contentDescription = "Acak Ulang", tint = BagiRataColors.CyanAccent, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Acak Ulang", style = MaterialTheme.typography.labelMedium, color = BagiRataColors.CyanAccent)
                   }
@@ -253,10 +248,7 @@ fun SendWhatsAppScreen(
               }
             }
 
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
               WhatsAppNarrativeMode.entries.forEach { mode ->
                 val selected = uiState.narrativeMode == mode
                 FilterChip(
@@ -264,18 +256,8 @@ fun SendWhatsAppScreen(
                   onClick = { onSelectNarrativeMode(mode) },
                   colors =
                     FilterChipDefaults.filterChipColors(
-                      selectedContainerColor =
-                        if (mode == WhatsAppNarrativeMode.OFF) {
-                          BagiRataColors.ErrorBg
-                        } else {
-                          BagiRataColors.CyanAccent.copy(alpha = 0.2f)
-                        },
-                      selectedLabelColor =
-                        if (mode == WhatsAppNarrativeMode.OFF) {
-                          BagiRataColors.ErrorSoft
-                        } else {
-                          BagiRataColors.CyanAccent
-                        },
+                      selectedContainerColor = if (mode == WhatsAppNarrativeMode.OFF) BagiRataColors.ErrorBg else BagiRataColors.EmeraldDeep,
+                      selectedLabelColor = if (mode == WhatsAppNarrativeMode.OFF) BagiRataColors.ErrorSoft else BagiRataColors.EmeraldPrimary,
                     ),
                   label = {
                     Text(
@@ -293,16 +275,14 @@ fun SendWhatsAppScreen(
 
       items(summaries, key = { it.person.id }) { summary ->
         val personNarrative =
-          if (uiState.narrativeMode != WhatsAppNarrativeMode.OFF) {
-            uiState.personNarratives[summary.person.id]
-          } else {
-            null
-          }
+          if (uiState.narrativeMode != WhatsAppNarrativeMode.OFF) uiState.personNarratives[summary.person.id]
+          else null
         val message =
           BillCalculator.buildWhatsAppMessage(
             summary = summary,
             billTitle = uiState.billTitle,
             narrative = personNarrative?.text,
+            paymentProfile = uiState.paymentProfile,
           )
         val sentTimeLabel = summary.person.sentAtEpochMs?.let(::formatTimeHm)
 
@@ -310,10 +290,10 @@ fun SendWhatsAppScreen(
           colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
           elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
           border =
-            if (summary.person.isSent) {
-              BorderStroke(1.dp, BagiRataColors.SuccessGreen.copy(alpha = 0.45f))
-            } else {
-              null
+            when {
+              summary.person.isPaid -> BorderStroke(1.5.dp, BagiRataColors.SuccessGreen.copy(alpha = 0.6f))
+              summary.person.isSent -> BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.35f))
+              else -> null
             },
           shape = RoundedCornerShape(20.dp),
           modifier = Modifier.fillMaxWidth(),
@@ -326,11 +306,7 @@ fun SendWhatsAppScreen(
             ) {
               val avatarColor = BagiRataColors.avatarColorFor(summary.person.name)
               Box(
-                modifier =
-                  Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(avatarColor),
+                modifier = Modifier.size(42.dp).clip(CircleShape).background(avatarColor),
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
@@ -342,16 +318,12 @@ fun SendWhatsAppScreen(
               }
 
               Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = summary.person.name,
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                  color = BagiRataColors.TextPrimary,
-                )
+                Text(summary.person.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary)
                 Text(
                   text =
                     if (summary.person.hasWhatsAppNumber) {
-                      Formatters.formatDisplayPhone(summary.person.phoneNumber)
+                      Formatters.formatDisplayPhone(summary.person.phoneNumber) +
+                        if (sentTimeLabel != null) " • Terkirim $sentTimeLabel" else ""
                     } else {
                       "Belum ada nomor WA (dari audio)"
                     },
@@ -360,25 +332,28 @@ fun SendWhatsAppScreen(
                 )
               }
 
-              if (summary.person.isSent) {
-                AssistChip(
-                  onClick = {},
-                  label = {
-                    Text(
-                      text = if (sentTimeLabel != null) "Terkirim $sentTimeLabel" else "Terkirim",
-                      color = BagiRataColors.EmeraldPrimary,
-                      style = MaterialTheme.typography.labelSmall,
-                      fontWeight = FontWeight.Bold,
-                    )
-                  },
-                  leadingIcon = {
-                    Icon(
-                      Icons.Default.CheckCircle,
-                      contentDescription = null,
-                      modifier = Modifier.size(16.dp),
-                      tint = BagiRataColors.EmeraldPrimary,
-                    )
-                  },
+              // Interactive Lunas / Belum Lunas toggle pill
+              Row(
+                modifier =
+                  Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (summary.person.isPaid) BagiRataColors.SuccessGreen else BagiRataColors.SurfaceElevated)
+                    .clickable { onTogglePaid(summary.person.id) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(
+                  imageVector = if (summary.person.isPaid) Icons.Default.CheckCircle else Icons.Default.Paid,
+                  contentDescription = "Tandai Lunas",
+                  tint = if (summary.person.isPaid) Color.White else BagiRataColors.TextMuted,
+                  modifier = Modifier.size(15.dp),
+                )
+                Text(
+                  text = if (summary.person.isPaid) "Lunas" else "Tandai Lunas",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = if (summary.person.isPaid) Color.White else BagiRataColors.TextPrimary,
                 )
               }
             }
@@ -386,59 +361,28 @@ fun SendWhatsAppScreen(
             HorizontalDivider(color = BagiRataColors.BorderSubtle)
 
             if (summary.items.isEmpty()) {
-              Text(
-                text = "Belum ada item untuk orang ini.",
-                style = MaterialTheme.typography.bodySmall,
-                color = BagiRataColors.TextMuted,
-              )
+              Text("Belum ada item untuk orang ini.", style = MaterialTheme.typography.bodySmall, color = BagiRataColors.TextMuted)
             } else {
               summary.items.forEach { share ->
                 val note = if (share.splitCount > 1) " (1/${share.splitCount})" else ""
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                  Text(
-                    text = "${share.item.name}$note",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BagiRataColors.TextPrimary,
-                    modifier = Modifier.weight(1f),
-                  )
-                  Text(
-                    text = Formatters.formatRupiah(share.shareAmount),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = BagiRataColors.TextPrimary,
-                  )
+                  Text("${share.item.name}$note", style = MaterialTheme.typography.bodyMedium, color = BagiRataColors.TextPrimary, modifier = Modifier.weight(1f))
+                  Text(Formatters.formatRupiah(share.shareAmount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = BagiRataColors.TextPrimary)
                 }
               }
             }
 
-            if (summary.taxShare > 0L) {
-              DetailRow("Pajak/PB1", Formatters.formatRupiah(summary.taxShare))
-            }
-            if (summary.serviceShare > 0L) {
-              DetailRow("Service", Formatters.formatRupiah(summary.serviceShare))
-            }
-            if (summary.discountShare > 0L) {
-              DetailRow("Diskon", "-${Formatters.formatRupiah(summary.discountShare)}")
-            }
+            if (summary.taxShare > 0L) DetailRow("Pajak/PB1", Formatters.formatRupiah(summary.taxShare))
+            if (summary.serviceShare > 0L) DetailRow("Service", Formatters.formatRupiah(summary.serviceShare))
+            if (summary.discountShare > 0L) DetailRow("Diskon", "-${Formatters.formatRupiah(summary.discountShare)}")
 
             HorizontalDivider(color = BagiRataColors.BorderSubtle)
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              Text(
-                "Total Tagihan",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = BagiRataColors.TextPrimary,
-              )
-              Text(
-                text = Formatters.formatRupiah(summary.grandTotal),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = BagiRataColors.EmeraldPrimary,
-              )
+              Text("Total Tagihan", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary)
+              Text(Formatters.formatRupiah(summary.grandTotal), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = BagiRataColors.EmeraldPrimary)
             }
 
-            // Personalized narrative preview box
             if (uiState.narrativeMode != WhatsAppNarrativeMode.OFF) {
               Box(
                 modifier =
@@ -446,7 +390,6 @@ fun SendWhatsAppScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(BagiRataColors.SurfaceElevated)
-                    .border(1.dp, BagiRataColors.CyanAccent.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
                     .padding(12.dp),
               ) {
                 if (personNarrative != null) {
@@ -455,34 +398,20 @@ fun SendWhatsAppScreen(
                       text = "Catatan WA • ${personNarrative.styleLabel}",
                       style = MaterialTheme.typography.labelSmall,
                       fontWeight = FontWeight.Bold,
-                      color = BagiRataColors.CyanAccent,
+                      color = BagiRataColors.EmeraldPrimary,
                     )
-                    Text(
-                      text = personNarrative.text,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = BagiRataColors.TextPrimary,
-                    )
+                    Text(personNarrative.text, style = MaterialTheme.typography.bodySmall, color = BagiRataColors.TextPrimary)
                   }
                 } else if (uiState.isGeneratingNarratives) {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    CircularProgressIndicator(
-                      color = BagiRataColors.CyanAccent,
-                      strokeWidth = 2.dp,
-                      modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                      text = "Menyiapkan catatan personal...",
-                      style = MaterialTheme.typography.bodySmall,
-                      color = BagiRataColors.TextMuted,
-                    )
+                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(color = BagiRataColors.EmeraldPrimary, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                    Text("Menyiapkan catatan personal...", style = MaterialTheme.typography.bodySmall, color = BagiRataColors.TextMuted)
                   }
                 }
               }
             }
 
+            // Action Buttons Row
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -492,11 +421,7 @@ fun SendWhatsAppScreen(
                 Button(
                   onClick = { linkingPerson = summary.person },
                   shape = RoundedCornerShape(12.dp),
-                  colors =
-                    ButtonDefaults.buttonColors(
-                      containerColor = BagiRataColors.AmberWarn,
-                      contentColor = BagiRataColors.OnPrimary,
-                    ),
+                  colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.AmberWarn, contentColor = Color.White),
                   modifier = Modifier.weight(1f),
                 ) {
                   Icon(Icons.Default.Contacts, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -504,43 +429,54 @@ fun SendWhatsAppScreen(
                   Text("Set Nomor WA", fontWeight = FontWeight.Bold)
                 }
               } else if (summary.person.isSent) {
-                // Locked button preventing accidental duplicate WhatsApp sends
-                OutlinedButton(
-                  onClick = {},
-                  enabled = false,
-                  shape = RoundedCornerShape(12.dp),
-                  border = BorderStroke(1.dp, BagiRataColors.SuccessGreen.copy(alpha = 0.45f)),
-                  colors =
-                    ButtonDefaults.outlinedButtonColors(
-                      disabledContainerColor = BagiRataColors.SuccessBg,
-                      disabledContentColor = BagiRataColors.SuccessGreen,
-                    ),
-                  modifier = Modifier.weight(1f),
-                ) {
-                  Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Text("Sudah Terkirim", fontWeight = FontWeight.Bold)
+                // Locked Sent button + Polite Reminder button when not yet paid
+                if (!summary.person.isPaid) {
+                  OutlinedButton(
+                    onClick = {
+                      val reminderMsg =
+                        BillCalculator.buildPaymentReminderMessage(
+                          summary = summary,
+                          billTitle = uiState.billTitle,
+                          paymentProfile = uiState.paymentProfile,
+                        )
+                      launchWhatsAppForPerson(summary, reminderMsg, markAsSent = false)
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, BagiRataColors.BrandCoral.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = BagiRataColors.BrandCoralSoft, contentColor = BagiRataColors.BrandCoral),
+                    modifier = Modifier.weight(1f),
+                  ) {
+                    Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Ingatkan Bayar", fontWeight = FontWeight.Bold)
+                  }
+                } else {
+                  OutlinedButton(
+                    onClick = {},
+                    enabled = false,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, BagiRataColors.SuccessGreen.copy(alpha = 0.45f)),
+                    colors =
+                      ButtonDefaults.outlinedButtonColors(
+                        disabledContainerColor = BagiRataColors.SuccessBg,
+                        disabledContentColor = BagiRataColors.SuccessGreen,
+                      ),
+                    modifier = Modifier.weight(1f),
+                  ) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Sudah Terkirim & Lunas", fontWeight = FontWeight.Bold)
+                  }
                 }
 
-                // Explicit resend button behind a confirmation dialog
-                IconButton(
-                  onClick = { pendingResendTarget = summary to message }
-                ) {
-                  Icon(
-                    Icons.Default.Replay,
-                    contentDescription = "Kirim Ulang (Perlu Konfirmasi)",
-                    tint = BagiRataColors.AmberWarn,
-                  )
+                IconButton(onClick = { pendingResendTarget = summary to message }) {
+                  Icon(Icons.Default.Replay, contentDescription = "Kirim Ulang (Konfirmasi)", tint = BagiRataColors.AmberWarn)
                 }
               } else {
                 Button(
                   onClick = { launchWhatsAppForPerson(summary, message) },
                   shape = RoundedCornerShape(12.dp),
-                  colors =
-                    ButtonDefaults.buttonColors(
-                      containerColor = BagiRataColors.SuccessGreen,
-                      contentColor = BagiRataColors.OnPrimary,
-                    ),
+                  colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.SuccessGreen, contentColor = Color.White),
                   modifier = Modifier.weight(1f),
                 ) {
                   Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -555,7 +491,7 @@ fun SendWhatsAppScreen(
                   Toast.makeText(context, "Pesan disalin", Toast.LENGTH_SHORT).show()
                 }
               ) {
-                Icon(Icons.Default.ContentCopy, contentDescription = "Salin Pesan", tint = BagiRataColors.CyanAccent)
+                Icon(Icons.Default.ContentCopy, contentDescription = "Salin Pesan", tint = BagiRataColors.EmeraldPrimary)
               }
             }
           }
@@ -563,35 +499,60 @@ fun SendWhatsAppScreen(
       }
     }
 
+    // Bottom Actions: Visual Receipt Card Share + Text Share + New Scan
     Column(
       modifier = Modifier.fillMaxWidth().padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      OutlinedButton(
+      Button(
         onClick = {
-          val groupText = BillCalculator.buildGroupSummaryMessage(summaries, uiState.billTitle)
-          WhatsAppSender.shareSummary(context, groupText, uiState.scannedImageUri)
+          val cardUri =
+            ReceiptCardRenderer.renderSummaryCardUri(
+              context = context,
+              billTitle = uiState.billTitle,
+              summaries = summaries,
+              extras = uiState.extras,
+              grandTotal = uiState.billGrandTotal,
+              paymentProfile = uiState.paymentProfile,
+            )
+          val groupText = BillCalculator.buildGroupSummaryMessage(summaries, uiState.billTitle, uiState.paymentProfile)
+          WhatsAppSender.shareSummary(context, groupText, cardUri ?: uiState.scannedImageUri)
         },
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, BagiRataColors.CyanAccent.copy(alpha = 0.5f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = BagiRataColors.CyanAccent),
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
+        modifier = Modifier.fillMaxWidth().height(50.dp),
       ) {
-        Icon(Icons.Default.Share, contentDescription = null)
+        Icon(Icons.Default.Image, contentDescription = null)
         Spacer(modifier = Modifier.width(8.dp))
-        Text("Bagikan Ringkasan ke Grup", fontWeight = FontWeight.SemiBold)
+        Text("Bagikan Kartu Gambar ke Grup", fontWeight = FontWeight.Bold)
       }
 
-      OutlinedButton(
-        onClick = onResetAll,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, BagiRataColors.BorderSubtle),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = BagiRataColors.TextPrimary),
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-      ) {
-        Icon(Icons.Default.Refresh, contentDescription = null)
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Scan Struk Baru")
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+          onClick = {
+            val groupText = BillCalculator.buildGroupSummaryMessage(summaries, uiState.billTitle, uiState.paymentProfile)
+            WhatsAppSender.shareSummary(context, groupText, uiState.scannedImageUri)
+          },
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f)),
+          modifier = Modifier.weight(1f).height(46.dp),
+        ) {
+          Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Share Teks", fontWeight = FontWeight.SemiBold)
+        }
+
+        OutlinedButton(
+          onClick = onResetAll,
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, BagiRataColors.BorderSubtle),
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = BagiRataColors.TextPrimary),
+          modifier = Modifier.weight(1f).height(46.dp),
+        ) {
+          Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Struk Baru")
+        }
       }
     }
   }
@@ -616,7 +577,7 @@ fun SendWhatsAppScreen(
     AlertDialog(
       onDismissRequest = { pendingResendTarget = null },
       containerColor = BagiRataColors.SurfaceCard,
-      title = { Text("Kirim Ulang ke ${summary.person.name}?", fontWeight = FontWeight.Bold) },
+      title = { Text("Kirim Ulang ke ${summary.person.name}?", fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary) },
       text = {
         Text(
           text = "Tagihan untuk ${summary.person.name} sudah ditandai terkirim$timeInfo. Yakin ingin membuka WhatsApp dan mengirim ulang?",
@@ -630,15 +591,9 @@ fun SendWhatsAppScreen(
             pendingResendTarget = null
             launchWhatsAppForPerson(summary, message)
           }
-        ) {
-          Text("Ya, Kirim Ulang")
-        }
+        ) { Text("Ya, Kirim Ulang") }
       },
-      dismissButton = {
-        TextButton(onClick = { pendingResendTarget = null }) {
-          Text("Batal")
-        }
-      },
+      dismissButton = { TextButton(onClick = { pendingResendTarget = null }) { Text("Batal") } },
     )
   }
 }

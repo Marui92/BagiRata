@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -63,6 +64,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.bagirata.app.R
 import com.bagirata.app.model.Formatters
+import com.bagirata.app.model.TransactionRecord
 import com.bagirata.app.ui.BagiRataUiState
 import com.bagirata.app.ui.theme.BagiRataColors
 import java.io.File
@@ -74,6 +76,8 @@ fun ScanBillScreen(
   onOpenSettings: () -> Unit,
   onOpenOrderBook: () -> Unit,
   onOpenHistory: () -> Unit,
+  onOpenTripMode: () -> Unit,
+  onOpenTransaction: (TransactionRecord) -> Unit,
   onResumeSavedOrderBook: () -> Unit,
   onDiscardOrderBook: () -> Unit,
   onImageSelected: (Uri) -> Unit,
@@ -485,41 +489,91 @@ fun ScanBillScreen(
             value = Formatters.formatRupiah(overview.totalNominal),
             bgColor = Color(0xFFF0F9FF),
             valueColor = BagiRataColors.EmeraldPrimary,
-            modifier = Modifier.weight(1.45f),
+            modifier = Modifier.weight(1.35f),
           )
           HomeMetricTile(
-            label = "Struk",
-            value = "${overview.totalTransactions}",
-            bgColor = BagiRataColors.BrandCoralSoft,
-            valueColor = BagiRataColors.BrandCoral,
-            modifier = Modifier.weight(0.75f),
+            label = "Belum Lunas",
+            value = Formatters.formatRupiah(overview.totalUnpaidNominal),
+            bgColor = if (overview.totalUnpaidNominal > 0L) BagiRataColors.BrandCoralSoft else BagiRataColors.SuccessBg,
+            valueColor = if (overview.totalUnpaidNominal > 0L) BagiRataColors.BrandCoral else BagiRataColors.SuccessGreen,
+            modifier = Modifier.weight(1.35f),
           )
           HomeMetricTile(
-            label = "Terkirim",
-            value = "${overview.totalSentRecipients}/${overview.totalBillRecipients}",
+            label = "Lunas",
+            value = "${overview.totalPaidRecipients}/${overview.totalBillRecipients}",
             bgColor = BagiRataColors.SuccessBg,
             valueColor = BagiRataColors.SuccessGreen,
-            modifier = Modifier.weight(0.9f),
+            modifier = Modifier.weight(0.8f),
           )
         }
       }
     }
 
-    // 4. Clean Soft Quick-Action Pills (Input Manual & Contoh Struk)
+    // Recent transactions preview (up to 3 latest bills)
+    if (uiState.transactionHistory.isNotEmpty()) {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text = "Transaksi Terbaru",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = BagiRataColors.TextPrimary,
+          modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        uiState.transactionHistory.take(3).forEach { rec ->
+          Surface(
+            shape = RoundedCornerShape(18.dp),
+            shadowElevation = 2.dp,
+            color = BagiRataColors.SurfaceCard,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { onOpenTransaction(rec) },
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(rec.billTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary)
+                Text(
+                  text =
+                    if (rec.isAllPaid) "${rec.people.size} orang • Semua Lunas ✓"
+                    else "${rec.paidCount}/${rec.people.size} lunas • Sisa ${Formatters.formatRupiah(rec.unpaidAmount)}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = if (rec.isAllPaid) BagiRataColors.SuccessGreen else BagiRataColors.BrandCoral,
+                )
+              }
+              Text(
+                text = Formatters.formatRupiah(rec.grandTotal),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = BagiRataColors.EmeraldPrimary,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Clean Soft Quick-Action Pills (Mode Trip, Input Manual & Contoh Struk)
     if (!uiState.isScanning) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         SoftQuickPill(
+          icon = Icons.Default.FlightTakeoff,
+          label = "Trip",
+          onClick = onOpenTripMode,
+          modifier = Modifier.weight(0.9f),
+        )
+        SoftQuickPill(
           icon = Icons.Default.EditNote,
-          label = "Input Manual",
+          label = "Manual",
           onClick = onStartManual,
           modifier = Modifier.weight(1f),
         )
         SoftQuickPill(
           icon = Icons.Default.Science,
-          label = "Contoh Struk",
+          label = "Contoh",
           onClick = onLoadDemo,
           modifier = Modifier.weight(1f),
         )

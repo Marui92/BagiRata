@@ -1,0 +1,420 @@
+package com.bagirata.app.ui.screens
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bagirata.app.data.ApiKeyStore
+import com.bagirata.app.model.WhatsAppNarrativeMode
+import com.bagirata.app.ui.BagiRataUiState
+import com.bagirata.app.ui.theme.BagiRataColors
+import com.bagirata.app.whatsapp.WhatsAppSender
+import java.io.File
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ProfileScreen(
+  uiState: BagiRataUiState,
+  onAddPaymentAccount: (provider: String, number: String, holder: String) -> Unit,
+  onTogglePaymentAccount: (accountId: String) -> Unit,
+  onDeletePaymentAccount: (accountId: String) -> Unit,
+  onSetIncludePaymentInWa: (Boolean) -> Unit,
+  onSaveQrisImage: (Uri) -> Unit,
+  onClearQrisImage: () -> Unit,
+  onGetShareableQrisUri: () -> Uri?,
+  onSaveGeminiApiKey: (String) -> Unit,
+  onSetDefaultNarrativeMode: (WhatsAppNarrativeMode) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  var showAddAccountDialog by remember { mutableStateOf(false) }
+  var apiKeyInput by remember { mutableStateOf(ApiKeyStore.getGeminiApiKey(context)) }
+
+  val qrisPicker =
+    rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+      if (uri != null) onSaveQrisImage(uri)
+    }
+
+  val qrisBitmap =
+    remember(uiState.paymentProfile.qrisImagePath) {
+      uiState.paymentProfile.qrisImagePath?.let { path ->
+        runCatching { if (File(path).exists()) BitmapFactory.decodeFile(path) else null }.getOrNull()
+      }
+    }
+
+  LazyColumn(
+    modifier = modifier.fillMaxSize(),
+    contentPadding = PaddingValues(16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    // 1. Rekening & E-Wallet Penerima
+    item {
+      Card(
+        colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Box(
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(BagiRataColors.EmeraldDeep),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = BagiRataColors.EmeraldPrimary, modifier = Modifier.size(20.dp))
+              }
+              Column {
+                Text("Rekening & E-Wallet Saya", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary)
+                Text("Otomatis dilampirkan di pesan tagihan WA", style = MaterialTheme.typography.bodySmall, color = BagiRataColors.TextMuted)
+              }
+            }
+          }
+
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(BagiRataColors.SurfaceElevated)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Sertakan info transfer di pesan WA",
+              style = MaterialTheme.typography.bodySmall,
+              fontWeight = FontWeight.SemiBold,
+              color = BagiRataColors.TextPrimary,
+            )
+            Switch(
+              checked = uiState.paymentProfile.includeInWhatsApp,
+              onCheckedChange = onSetIncludePaymentInWa,
+            )
+          }
+
+          if (uiState.paymentProfile.accounts.isEmpty()) {
+            Text(
+              text = "Belum ada rekening tersimpan. Tambahkan BCA, Mandiri, GoPay, OVO, SeaBank, dll. agar teman langsung tahu transfer ke mana.",
+              style = MaterialTheme.typography.bodySmall,
+              color = BagiRataColors.TextMuted,
+            )
+          } else {
+            uiState.paymentProfile.accounts.forEach { acc ->
+              Row(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (acc.isEnabled) BagiRataColors.EmeraldDeep.copy(alpha = 0.5f) else BagiRataColors.SurfaceElevated)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Checkbox(
+                  checked = acc.isEnabled,
+                  onCheckedChange = { onTogglePaymentAccount(acc.id) },
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = "${acc.provider} • ${acc.accountNumber}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = BagiRataColors.TextPrimary,
+                  )
+                  if (acc.accountHolder.isNotBlank()) {
+                    Text(
+                      text = "a.n. ${acc.accountHolder}",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = BagiRataColors.TextMuted,
+                    )
+                  }
+                }
+                IconButton(onClick = { onDeletePaymentAccount(acc.id) }, modifier = Modifier.size(32.dp)) {
+                  Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = BagiRataColors.ErrorSoft, modifier = Modifier.size(18.dp))
+                }
+              }
+            }
+          }
+
+          Button(
+            onClick = { showAddAccountDialog = true },
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Tambah Rekening / E-Wallet", fontWeight = FontWeight.Bold)
+          }
+        }
+      }
+    }
+
+    // 2. Foto QRIS Pribadi
+    item {
+      Card(
+        colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+              modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(BagiRataColors.BrandCoralSoft),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(Icons.Default.QrCode2, contentDescription = null, tint = BagiRataColors.BrandCoral, modifier = Modifier.size(22.dp))
+            }
+            Column {
+              Text("QRIS Pribadi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary)
+              Text("Simpan gambar QRIS agar mudah dibagikan saat patungan", style = MaterialTheme.typography.bodySmall, color = BagiRataColors.TextMuted)
+            }
+          }
+
+          if (qrisBitmap != null) {
+            Image(
+              bitmap = qrisBitmap.asImageBitmap(),
+              contentDescription = "QRIS Saya",
+              contentScale = ContentScale.Fit,
+              modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp)).background(BagiRataColors.SurfaceElevated),
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Button(
+                onClick = {
+                  val uri = onGetShareableQrisUri()
+                  if (uri != null) {
+                    WhatsAppSender.shareSummary(context, "Ini QRIS untuk transfer patungan BagiRata ya 🙏", uri)
+                  }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.SuccessGreen, contentColor = Color.White),
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Bagikan QRIS", fontWeight = FontWeight.Bold)
+              }
+              OutlinedButton(
+                onClick = onClearQrisImage,
+                shape = RoundedCornerShape(12.dp),
+              ) {
+                Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus QRIS", tint = BagiRataColors.ErrorSoft, modifier = Modifier.size(18.dp))
+              }
+            }
+          } else {
+            OutlinedButton(
+              onClick = { qrisPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(8.dp))
+              Text("Upload Foto QRIS dari Galeri", fontWeight = FontWeight.SemiBold)
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Pengaturan Gemini AI & Default Narrative Mode
+    item {
+      Card(
+        colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+              modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(BagiRataColors.SuccessBg),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BagiRataColors.SuccessGreen, modifier = Modifier.size(20.dp))
+            }
+            Column {
+              Text("Gemini AI & Catatan WA", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary)
+              Text("Atur API Key AI dan gaya catatan otomatis di pesan WA", style = MaterialTheme.typography.bodySmall, color = BagiRataColors.TextMuted)
+            }
+          }
+
+          OutlinedTextField(
+            value = apiKeyInput,
+            onValueChange = { apiKeyInput = it },
+            label = { Text("Gemini API Key (Google AI Studio)") },
+            placeholder = { Text("AIza...") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+          )
+
+          Button(
+            onClick = {
+              onSaveGeminiApiKey(apiKeyInput)
+              Toast.makeText(context, "Gemini API Key tersimpan", Toast.LENGTH_SHORT).show()
+            },
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text("Simpan API Key", fontWeight = FontWeight.Bold)
+          }
+
+          Text(
+            text = "Gaya Catatan WA Default:",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = BagiRataColors.TextPrimary,
+          )
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            WhatsAppNarrativeMode.entries.forEach { mode ->
+              FilterChip(
+                selected = uiState.defaultNarrativeMode == mode,
+                onClick = { onSetDefaultNarrativeMode(mode) },
+                label = { Text("${mode.emoji} ${mode.label}", style = MaterialTheme.typography.labelSmall) },
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (showAddAccountDialog) {
+    AddPaymentAccountDialog(
+      onDismiss = { showAddAccountDialog = false },
+      onAdd = { provider, number, holder ->
+        onAddPaymentAccount(provider, number, holder)
+        showAddAccountDialog = false
+      },
+    )
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddPaymentAccountDialog(
+  onDismiss: () -> Unit,
+  onAdd: (provider: String, number: String, holder: String) -> Unit,
+) {
+  val presets = listOf("BCA", "Mandiri", "BRI", "BNI", "SeaBank", "Jago", "GoPay", "OVO", "DANA")
+  var provider by remember { mutableStateOf("BCA") }
+  var accountNumber by remember { mutableStateOf("") }
+  var accountHolder by remember { mutableStateOf("") }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    containerColor = BagiRataColors.SurfaceCard,
+    title = { Text("Tambah Rekening / E-Wallet", fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          presets.forEach { p ->
+            FilterChip(
+              selected = provider == p,
+              onClick = { provider = p },
+              label = { Text(p, style = MaterialTheme.typography.labelSmall) },
+            )
+          }
+        }
+        OutlinedTextField(
+          value = provider,
+          onValueChange = { provider = it },
+          label = { Text("Bank / E-Wallet") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = accountNumber,
+          onValueChange = { accountNumber = it },
+          label = { Text("Nomor Rekening / HP E-Wallet") },
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = accountHolder,
+          onValueChange = { accountHolder = it },
+          label = { Text("Atas Nama (Opsional)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          if (provider.isNotBlank() && accountNumber.isNotBlank()) {
+            onAdd(provider, accountNumber, accountHolder)
+          }
+        }
+      ) { Text("Simpan") }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Batal") }
+    },
+  )
+}

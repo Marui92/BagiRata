@@ -20,12 +20,12 @@ android {
     applicationId = "com.bagirata.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 8
-    versionName = "1.2.2"
+    versionCode = 9
+    versionName = "2.0.0"
   }
 
   base {
-    archivesName.set("BagiRata-v1.2.2")
+    archivesName.set("BagiRata-v2.0.0")
   }
 
   signingConfigs {

@@ -4,6 +4,7 @@ import com.bagirata.app.model.AssignedItemShare
 import com.bagirata.app.model.BillExtras
 import com.bagirata.app.model.BillItem
 import com.bagirata.app.model.Formatters
+import com.bagirata.app.model.PaymentProfile
 import com.bagirata.app.model.Person
 import com.bagirata.app.model.PersonBillSummary
 import kotlin.math.roundToLong
@@ -64,6 +65,7 @@ object BillCalculator {
     summary: PersonBillSummary,
     billTitle: String,
     narrative: String? = null,
+    paymentProfile: PaymentProfile? = null,
   ): String {
     val sb = StringBuilder()
     val title = billTitle.ifBlank { "Split Bill BagiRata" }
@@ -91,6 +93,9 @@ object BillCalculator {
       sb.appendLine("Diskon: -${Formatters.formatRupiah(summary.discountShare)}")
     }
     sb.appendLine("*Total Tagihan: ${Formatters.formatRupiah(summary.grandTotal)}*")
+
+    appendPaymentBlock(sb, paymentProfile)
+
     val cleanNarrative = narrative?.trim().orEmpty()
     if (cleanNarrative.isNotBlank()) {
       sb.appendLine()
@@ -102,9 +107,26 @@ object BillCalculator {
     return sb.toString()
   }
 
+  fun buildPaymentReminderMessage(
+    summary: PersonBillSummary,
+    billTitle: String,
+    paymentProfile: PaymentProfile? = null,
+  ): String {
+    val title = billTitle.ifBlank { "Split Bill BagiRata" }
+    val sb = StringBuilder()
+    sb.appendLine("Halo ${summary.person.name} 👋")
+    sb.appendLine("Sekadar mengingatkan dengan sopan untuk patungan *$title* sebesar *${Formatters.formatRupiah(summary.grandTotal)}* ya 🙏")
+    appendPaymentBlock(sb, paymentProfile)
+    sb.appendLine()
+    sb.appendLine("Kalau sudah transfer boleh kabari ya. Terima kasih banyak! 😊")
+    sb.append("Dikirim via BagiRata")
+    return sb.toString()
+  }
+
   fun buildGroupSummaryMessage(
     summaries: List<PersonBillSummary>,
     billTitle: String,
+    paymentProfile: PaymentProfile? = null,
   ): String {
     val title = billTitle.ifBlank { "Split Bill BagiRata" }
     val sb = StringBuilder()
@@ -113,10 +135,24 @@ object BillCalculator {
     var grandAll = 0L
     for (s in summaries) {
       grandAll += s.grandTotal
-      sb.appendLine("• *${s.person.name}*: ${Formatters.formatRupiah(s.grandTotal)}")
+      val paidBadge = if (s.person.isPaid) " ✅" else ""
+      sb.appendLine("• *${s.person.name}*: ${Formatters.formatRupiah(s.grandTotal)}$paidBadge")
     }
     sb.appendLine()
-    sb.append("Total Keseluruhan: *${Formatters.formatRupiah(grandAll)}*")
-    return sb.toString()
+    sb.appendLine("Total Keseluruhan: *${Formatters.formatRupiah(grandAll)}*")
+    appendPaymentBlock(sb, paymentProfile)
+    return sb.toString().trimEnd()
+  }
+
+  private fun appendPaymentBlock(sb: StringBuilder, paymentProfile: PaymentProfile?) {
+    if (paymentProfile == null || !paymentProfile.includeInWhatsApp) return
+    val active = paymentProfile.activeAccounts
+    if (active.isEmpty()) return
+    sb.appendLine()
+    sb.appendLine("💳 *Transfer ke:*")
+    for (acc in active) {
+      val holder = acc.accountHolder.trim().takeIf { it.isNotBlank() }?.let { " (a.n. $it)" }.orEmpty()
+      sb.appendLine("• ${acc.provider}: ${acc.accountNumber}$holder")
+    }
   }
 }

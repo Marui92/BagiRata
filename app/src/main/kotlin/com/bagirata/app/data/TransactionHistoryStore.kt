@@ -75,8 +75,12 @@ object TransactionHistoryStore {
             .put("name", person.name)
             .put("phoneNumber", person.phoneNumber)
             .put("isSent", person.isSent)
+            .put("isPaid", person.isPaid)
         if (person.sentAtEpochMs != null) {
           pObj.put("sentAtEpochMs", person.sentAtEpochMs)
+        }
+        if (person.paidAtEpochMs != null) {
+          pObj.put("paidAtEpochMs", person.paidAtEpochMs)
         }
         peopleArr.put(pObj)
       }
@@ -140,6 +144,7 @@ object TransactionHistoryStore {
         for (j in 0 until peopleArr.length()) {
           val pObj = peopleArr.getJSONObject(j)
           val sentAt = if (pObj.has("sentAtEpochMs") && !pObj.isNull("sentAtEpochMs")) pObj.optLong("sentAtEpochMs") else null
+          val paidAt = if (pObj.has("paidAtEpochMs") && !pObj.isNull("paidAtEpochMs")) pObj.optLong("paidAtEpochMs") else null
           people.add(
             Person(
               id = pObj.optString("id", ""),
@@ -147,6 +152,8 @@ object TransactionHistoryStore {
               phoneNumber = pObj.optString("phoneNumber", ""),
               isSent = pObj.optBoolean("isSent", false),
               sentAtEpochMs = sentAt,
+              isPaid = pObj.optBoolean("isPaid", false),
+              paidAtEpochMs = paidAt,
             )
           )
         }
