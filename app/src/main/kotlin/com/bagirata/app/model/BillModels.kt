@@ -10,14 +10,18 @@ data class BillItem(
   val quantity: Int = 1,
   val totalPrice: Long,
   val assignedPersonIds: Set<String> = emptySet(),
+  val autoMappedFromAudio: Boolean = false,
 )
 
 data class Person(
   val id: String = UUID.randomUUID().toString(),
   val name: String,
-  val phoneNumber: String,
+  val phoneNumber: String = "",
   val isSent: Boolean = false,
-)
+) {
+  val hasWhatsAppNumber: Boolean
+    get() = Formatters.normalizeWhatsAppNumber(phoneNumber).isNotBlank()
+}
 
 data class BillExtras(
   val taxAmount: Long = 0L,

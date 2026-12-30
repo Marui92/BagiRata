@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -31,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bagirata.app.data.ApiKeyStore
 import com.bagirata.app.ui.screens.MappingScreen
+import com.bagirata.app.ui.screens.OrderBookScreen
 import com.bagirata.app.ui.screens.ReviewItemsScreen
 import com.bagirata.app.ui.screens.ScanBillScreen
 import com.bagirata.app.ui.screens.SendWhatsAppScreen
@@ -61,9 +64,14 @@ fun BagiRataApp(
   var showSettingsDialog by remember { mutableStateOf(false) }
   var hasGeminiKey by remember { mutableStateOf(ApiKeyStore.getGeminiApiKey(context).isNotBlank()) }
 
+  LaunchedEffect(Unit) {
+    viewModel.initDraftIfNeeded(context)
+  }
+
   fun navigateBack() {
     when (uiState.currentStep) {
       SplitStep.SCAN -> Unit
+      SplitStep.ORDER_BOOK -> viewModel.goToStep(SplitStep.SCAN)
       SplitStep.REVIEW_ITEMS -> viewModel.goToStep(SplitStep.SCAN)
       SplitStep.MAPPING -> viewModel.goToStep(SplitStep.REVIEW_ITEMS)
       SplitStep.SEND_WHATSAPP -> viewModel.goToStep(SplitStep.MAPPING)
@@ -137,20 +145,75 @@ fun BagiRataApp(
           },
         )
 
-        StepIndicatorRow(
-          currentStep = uiState.currentStep,
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+        if (uiState.currentStep == SplitStep.ORDER_BOOK) {
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(BagiRataColors.EmeraldPrimary.copy(alpha = 0.12f))
+                .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              Icons.Default.Mic,
+              contentDescription = null,
+              tint = BagiRataColors.EmeraldPrimary,
+              modifier = Modifier.size(16.dp),
+            )
+            Text(
+              text = "Pra-Bill • Catat & rekam pesanan dulu, auto-map saat struk keluar",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = BagiRataColors.EmeraldPrimary,
+            )
+          }
+        } else {
+          StepIndicatorRow(
+            currentStep = uiState.currentStep,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+          )
+        }
       }
     },
   ) { innerPadding ->
     val contentModifier = Modifier.fillMaxSize().padding(innerPadding)
     when (uiState.currentStep) {
+      SplitStep.ORDER_BOOK ->
+        OrderBookScreen(
+          uiState = uiState,
+          hasGeminiKey = hasGeminiKey,
+          onOpenSettings = { showSettingsDialog = true },
+          onUpdateBillTitle = { title -> viewModel.updateBillTitle(title, context) },
+          onAddPerson = { name, phone -> viewModel.addPerson(name, phone, context) },
+          onLinkPersonContact = { id, name, phone -> viewModel.linkPersonContact(id, name, phone, context) },
+          onRemovePerson = { id -> viewModel.removePerson(id, context) },
+          onAudioRecorded = { file -> viewModel.processRecordedAudio(context, file) },
+          onOfflineTranscript = { text -> viewModel.processOfflineTranscript(context, text) },
+          onAddBookedOrder = { name, qty, pIds, shared -> viewModel.addBookedOrder(context, name, qty, pIds, shared) },
+          onUpdateBookedOrder = { id, name, qty, pIds, shared ->
+            viewModel.updateBookedOrder(context, id, name, qty, pIds, shared)
+          },
+          onDeleteBookedOrder = { id -> viewModel.deleteBookedOrder(context, id) },
+          onToggleBookedOrderPerson = { orderId, personId ->
+            viewModel.toggleBookedOrderPerson(context, orderId, personId)
+          },
+          onLoadDemoOrderBook = { viewModel.loadDemoOrderBook(context) },
+          onProceedToScanBill = { viewModel.goToStep(SplitStep.SCAN) },
+          modifier = contentModifier,
+        )
+
       SplitStep.SCAN ->
         ScanBillScreen(
           uiState = uiState,
           hasGeminiKey = hasGeminiKey,
           onOpenSettings = { showSettingsDialog = true },
+          onOpenOrderBook = { viewModel.openOrderBook(context) },
+          onResumeSavedOrderBook = { viewModel.resumeSavedOrderBook() },
+          onDiscardOrderBook = { viewModel.discardOrderBook(context) },
           onImageSelected = { uri -> viewModel.scanReceiptImage(context, uri) },
           onStartManual = { viewModel.startManualBill() },
           onLoadDemo = { viewModel.loadDemoReceipt() },
@@ -160,22 +223,24 @@ fun BagiRataApp(
       SplitStep.REVIEW_ITEMS ->
         ReviewItemsScreen(
           uiState = uiState,
-          onUpdateBillTitle = viewModel::updateBillTitle,
+          onUpdateBillTitle = { title -> viewModel.updateBillTitle(title, context) },
           onAddItem = viewModel::addItem,
           onUpdateItem = viewModel::updateItem,
           onDeleteItem = viewModel::deleteItem,
           onUpdateExtras = viewModel::updateExtras,
-          onNext = { viewModel.goToStep(SplitStep.MAPPING) },
+          onNext = { viewModel.proceedToMappingWithAutoMatch(context) },
           modifier = contentModifier,
         )
 
       SplitStep.MAPPING ->
         MappingScreen(
           uiState = uiState,
-          onAddPerson = viewModel::addPerson,
-          onRemovePerson = viewModel::removePerson,
+          onAddPerson = { name, phone -> viewModel.addPerson(name, phone, context) },
+          onLinkPersonContact = { id, name, phone -> viewModel.linkPersonContact(id, name, phone, context) },
+          onRemovePerson = { id -> viewModel.removePerson(id, context) },
           onToggleAssignee = viewModel::toggleItemAssignee,
           onSplitAllEqually = viewModel::splitAllEqually,
+          onRerunAutoMapping = { viewModel.rerunAutoMapping(context) },
           onNext = { viewModel.goToStep(SplitStep.SEND_WHATSAPP) },
           modifier = contentModifier,
         )
@@ -184,7 +249,8 @@ fun BagiRataApp(
         SendWhatsAppScreen(
           uiState = uiState,
           onMarkSent = viewModel::markPersonSent,
-          onResetAll = viewModel::resetAll,
+          onLinkPersonContact = { id, name, phone -> viewModel.linkPersonContact(id, name, phone, context) },
+          onResetAll = { viewModel.resetAll(context) },
           modifier = contentModifier,
         )
     }
@@ -218,7 +284,7 @@ private fun GeminiApiKeyDialog(
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-          text = "Masukkan Gemini API Key dari Google AI Studio (aistudio.google.com/apikey) untuk scan struk dengan akurasi AI. Kosongkan untuk memakai OCR offline.",
+          text = "Masukkan Gemini API Key dari Google AI Studio (aistudio.google.com/apikey) untuk scan struk, analisis rekaman audio pesanan, dan auto-mapping AI. Kosongkan untuk memakai mode offline.",
           style = MaterialTheme.typography.bodySmall,
           color = BagiRataColors.TextMuted,
         )
@@ -255,7 +321,7 @@ private fun StepIndicatorRow(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    SplitStep.entries.forEach { step ->
+    SplitStep.mainFlowSteps.forEach { step ->
       val isActive = step == currentStep
       val isCompleted = step.stepNumber < currentStep.stepNumber
       val pillColor =

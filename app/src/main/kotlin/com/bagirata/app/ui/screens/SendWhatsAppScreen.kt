@@ -3,7 +3,11 @@ package com.bagirata.app.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.provider.ContactsContract
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -41,6 +46,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bagirata.app.domain.BillCalculator
 import com.bagirata.app.model.Formatters
+import com.bagirata.app.model.Person
 import com.bagirata.app.ui.BagiRataUiState
 import com.bagirata.app.ui.theme.BagiRataColors
 import com.bagirata.app.whatsapp.WhatsAppSender
@@ -58,11 +68,24 @@ import com.bagirata.app.whatsapp.WhatsAppSender
 fun SendWhatsAppScreen(
   uiState: BagiRataUiState,
   onMarkSent: (personId: String) -> Unit,
+  onLinkPersonContact: (personId: String, name: String?, phone: String) -> Unit,
   onResetAll: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   val summaries = uiState.summaries
+  var linkingPerson by remember { mutableStateOf<Person?>(null) }
+
+  val linkContactLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      val target = linkingPerson ?: return@rememberLauncherForActivityResult
+      val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+      val picked = WhatsAppSender.extractPickedContact(context, uri)
+      if (picked != null) {
+        onLinkPersonContact(target.id, picked.name, picked.phoneNumber)
+        linkingPerson = null
+      }
+    }
 
   Column(modifier = modifier.fillMaxSize()) {
     LazyColumn(
@@ -155,9 +178,14 @@ fun SendWhatsAppScreen(
                   color = BagiRataColors.TextPrimary,
                 )
                 Text(
-                  text = Formatters.formatDisplayPhone(summary.person.phoneNumber),
+                  text =
+                    if (summary.person.hasWhatsAppNumber) {
+                      Formatters.formatDisplayPhone(summary.person.phoneNumber)
+                    } else {
+                      "Belum ada nomor WA (dari audio)"
+                    },
                   style = MaterialTheme.typography.bodySmall,
-                  color = BagiRataColors.TextMuted,
+                  color = if (summary.person.hasWhatsAppNumber) BagiRataColors.TextMuted else BagiRataColors.AmberWarn,
                 )
               }
 
@@ -237,35 +265,52 @@ fun SendWhatsAppScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Button(
-                onClick = {
-                  val launched =
-                    WhatsAppSender.openWhatsAppChat(
-                      context = context,
-                      phoneNumber = summary.person.phoneNumber,
-                      message = message,
-                      imageUri = uiState.scannedImageUri,
-                    )
-                  if (launched) {
-                    onMarkSent(summary.person.id)
-                  } else {
-                    Toast.makeText(context, "WhatsApp tidak ditemukan di perangkat", Toast.LENGTH_SHORT).show()
-                  }
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors =
-                  ButtonDefaults.buttonColors(
-                    containerColor = BagiRataColors.EmeraldPrimary,
-                    contentColor = BagiRataColors.Background,
-                  ),
-                modifier = Modifier.weight(1f),
-              ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                  if (summary.person.isSent) "Kirim Ulang WA" else "Kirim ke WhatsApp",
-                  fontWeight = FontWeight.Bold,
-                )
+              if (summary.person.hasWhatsAppNumber) {
+                Button(
+                  onClick = {
+                    val launched =
+                      WhatsAppSender.openWhatsAppChat(
+                        context = context,
+                        phoneNumber = summary.person.phoneNumber,
+                        message = message,
+                        imageUri = uiState.scannedImageUri,
+                      )
+                    if (launched) {
+                      onMarkSent(summary.person.id)
+                    } else {
+                      Toast.makeText(context, "WhatsApp tidak ditemukan di perangkat", Toast.LENGTH_SHORT).show()
+                    }
+                  },
+                  shape = RoundedCornerShape(12.dp),
+                  colors =
+                    ButtonDefaults.buttonColors(
+                      containerColor = BagiRataColors.EmeraldPrimary,
+                      contentColor = BagiRataColors.Background,
+                    ),
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Text(
+                    if (summary.person.isSent) "Kirim Ulang WA" else "Kirim ke WhatsApp",
+                    fontWeight = FontWeight.Bold,
+                  )
+                }
+              } else {
+                Button(
+                  onClick = { linkingPerson = summary.person },
+                  shape = RoundedCornerShape(12.dp),
+                  colors =
+                    ButtonDefaults.buttonColors(
+                      containerColor = BagiRataColors.AmberWarn,
+                      contentColor = BagiRataColors.Background,
+                    ),
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Icon(Icons.Default.Contacts, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Text("Set Nomor WA", fontWeight = FontWeight.Bold)
+                }
               }
 
               IconButton(
@@ -313,6 +358,21 @@ fun SendWhatsAppScreen(
         Text("Scan Struk Baru")
       }
     }
+  }
+
+  linkingPerson?.let { person ->
+    LinkWhatsAppDialog(
+      person = person,
+      onPickContact = {
+        val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        linkContactLauncher.launch(intent)
+      },
+      onSaveManualPhone = { phone ->
+        onLinkPersonContact(person.id, null, phone)
+        linkingPerson = null
+      },
+      onDismiss = { linkingPerson = null },
+    )
   }
 }
 

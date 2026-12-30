@@ -29,8 +29,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.Button
@@ -39,9 +41,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +70,9 @@ fun ScanBillScreen(
   uiState: BagiRataUiState,
   hasGeminiKey: Boolean,
   onOpenSettings: () -> Unit,
+  onOpenOrderBook: () -> Unit,
+  onResumeSavedOrderBook: () -> Unit,
+  onDiscardOrderBook: () -> Unit,
   onImageSelected: (Uri) -> Unit,
   onStartManual: () -> Unit,
   onLoadDemo: () -> Unit,
@@ -113,9 +120,79 @@ fun ScanBillScreen(
   Column(
     modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    Spacer(modifier = Modifier.height(4.dp))
+    // Active Order Book banner (or persisted draft from earlier meal)
+    if (uiState.hasActiveOrderBook) {
+      Card(
+        colors = CardDefaults.cardColors(containerColor = BagiRataColors.EmeraldDeep.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(Icons.Default.Mic, contentDescription = null, tint = BagiRataColors.EmeraldPrimary)
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Order Book Aktif (${uiState.bookedOrders.size} pesanan • ${uiState.people.size} orang)",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = BagiRataColors.EmeraldPrimary,
+            )
+            Text(
+              text = "Scan struk di bawah — menu akan otomatis di-mapping dari rekaman pesanan.",
+              style = MaterialTheme.typography.bodySmall,
+              color = BagiRataColors.TextPrimary,
+            )
+          }
+          TextButton(onClick = onOpenOrderBook) {
+            Text("Edit", color = BagiRataColors.CyanAccent, fontWeight = FontWeight.Bold)
+          }
+          IconButton(onClick = onDiscardOrderBook, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus Order Book", tint = BagiRataColors.ErrorSoft)
+          }
+        }
+      }
+    } else if (uiState.savedDraftSession != null) {
+      val draft = uiState.savedDraftSession
+      Card(
+        colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceElevated),
+        border = BorderStroke(1.dp, BagiRataColors.CyanAccent.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(Icons.Default.Mic, contentDescription = null, tint = BagiRataColors.CyanAccent)
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Lanjutkan Order Book: ${draft.billTitle}",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = BagiRataColors.TextPrimary,
+            )
+            Text(
+              text = "${draft.bookedOrders.size} pesanan • ${draft.people.size} peserta tersimpan",
+              style = MaterialTheme.typography.bodySmall,
+              color = BagiRataColors.CyanAccent,
+            )
+          }
+          TextButton(onClick = onResumeSavedOrderBook) {
+            Text("Buka", color = BagiRataColors.EmeraldPrimary, fontWeight = FontWeight.Bold)
+          }
+          IconButton(onClick = onDiscardOrderBook, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus Draft", tint = BagiRataColors.ErrorSoft)
+          }
+        }
+      }
+    }
 
     Box(
       modifier =
@@ -142,7 +219,7 @@ fun ScanBillScreen(
             ),
             RoundedCornerShape(24.dp),
           )
-          .padding(24.dp),
+          .padding(22.dp),
     ) {
       Column(
         modifier = Modifier.fillMaxWidth(),
@@ -151,7 +228,7 @@ fun ScanBillScreen(
         Box(
           modifier =
             Modifier
-              .size(68.dp)
+              .size(64.dp)
               .clip(CircleShape)
               .background(BagiRataColors.EmeraldPrimary.copy(alpha = 0.18f))
               .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.5f), CircleShape),
@@ -160,11 +237,11 @@ fun ScanBillScreen(
           Icon(
             imageVector = Icons.Default.DocumentScanner,
             contentDescription = null,
-            modifier = Modifier.size(34.dp),
+            modifier = Modifier.size(32.dp),
             tint = BagiRataColors.EmeraldPrimary,
           )
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         Text(
           text = "Smart Split Bill ke WhatsApp",
           style = MaterialTheme.typography.headlineSmall,
@@ -172,9 +249,9 @@ fun ScanBillScreen(
           color = BagiRataColors.TextPrimary,
           textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
-          text = "Scan struk secara instan, mapping pesanan ke kontak WhatsApp teman, lalu kirim rincian tagihan otomatis.",
+          text = "Scan struk langsung atau rekam pesanan pakai audio saat pesan agar otomatis ter-mapping ke kontak WA teman.",
           style = MaterialTheme.typography.bodyMedium,
           color = BagiRataColors.TextMuted,
           textAlign = TextAlign.Center,
@@ -207,9 +284,9 @@ fun ScanBillScreen(
       Text(
         text =
           if (hasGeminiKey) {
-            "Mode: Gemini AI Vision (Aktif) • Ketuk untuk ubah"
+            "Mode: Gemini AI Vision & Audio (Aktif) • Ketuk untuk ubah"
           } else {
-            "Mode: OCR Offline • Ketuk untuk set Gemini API Key"
+            "Mode: Offline • Ketuk untuk set Gemini API Key"
           },
         style = MaterialTheme.typography.bodySmall,
         fontWeight = FontWeight.Medium,
@@ -246,7 +323,7 @@ fun ScanBillScreen(
             containerColor = BagiRataColors.EmeraldPrimary,
             contentColor = BagiRataColors.Background,
           ),
-        modifier = Modifier.fillMaxWidth().height(58.dp),
+        modifier = Modifier.fillMaxWidth().height(56.dp),
       ) {
         Icon(Icons.Default.CameraAlt, contentDescription = null)
         Spacer(modifier = Modifier.width(10.dp))
@@ -262,11 +339,50 @@ fun ScanBillScreen(
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, BagiRataColors.CyanAccent.copy(alpha = 0.5f)),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = BagiRataColors.CyanAccent),
-        modifier = Modifier.fillMaxWidth().height(54.dp),
+        modifier = Modifier.fillMaxWidth().height(52.dp),
       ) {
         Icon(Icons.Default.PhotoLibrary, contentDescription = null)
         Spacer(modifier = Modifier.width(10.dp))
         Text("Pilih Foto Struk dari Galeri", fontWeight = FontWeight.SemiBold)
+      }
+
+      // Optional Pre-Bill Audio Order Book entry
+      Card(
+        colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceElevated),
+        border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenOrderBook),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(BagiRataColors.EmeraldPrimary.copy(alpha = 0.16f))
+                .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(Icons.Default.Mic, contentDescription = null, tint = BagiRataColors.EmeraldPrimary)
+          }
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = if (uiState.hasActiveOrderBook) "Kelola Order Book & Audio" else "Book Pesanan & Rekam Audio",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = BagiRataColors.TextPrimary,
+            )
+            Text(
+              text = "Opsional • Rekam pesanan saat pesan, lalu auto-mapping saat bill keluar",
+              style = MaterialTheme.typography.bodySmall,
+              color = BagiRataColors.TextMuted,
+            )
+          }
+        }
       }
 
       Row(

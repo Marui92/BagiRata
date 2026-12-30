@@ -15,6 +15,8 @@ object BagiRataColors {
   val CyanAccent = Color(0xFF38BDF8)
   val TextPrimary = Color(0xFFF1F5F9)
   val TextMuted = Color(0xFF94A3B8)
+  val AmberWarn = Color(0xFFFBBF24)
+  val AmberBg = Color(0xFF33260F)
   val ErrorSoft = Color(0xFFF87171)
   val ErrorBg = Color(0xFF3B1518)
 }

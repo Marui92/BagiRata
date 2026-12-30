@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
@@ -32,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -132,6 +134,30 @@ fun ReviewItemsScreen(
                   .clip(RoundedCornerShape(14.dp))
                   .border(1.dp, BagiRataColors.BorderSubtle, RoundedCornerShape(14.dp)),
             )
+          }
+        }
+      }
+
+      if (uiState.hasActiveOrderBook) {
+        item {
+          Card(
+            colors = CardDefaults.cardColors(containerColor = BagiRataColors.EmeraldDeep.copy(alpha = 0.6f)),
+            border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BagiRataColors.EmeraldPrimary, modifier = Modifier.size(18.dp))
+              Text(
+                text = "Order Book aktif (${uiState.bookedOrders.size} pesanan). Saat lanjut ke Mapping, item struk akan dicocokkan otomatis dengan rekaman audio.",
+                style = MaterialTheme.typography.bodySmall,
+                color = BagiRataColors.TextPrimary,
+              )
+            }
           }
         }
       }
@@ -311,7 +337,7 @@ fun ReviewItemsScreen(
 
     Button(
       onClick = onNext,
-      enabled = uiState.items.isNotEmpty(),
+      enabled = uiState.items.isNotEmpty() && !uiState.isAutoMatching,
       shape = RoundedCornerShape(16.dp),
       colors =
         ButtonDefaults.buttonColors(
@@ -320,9 +346,22 @@ fun ReviewItemsScreen(
         ),
       modifier = Modifier.fillMaxWidth().padding(16.dp).height(54.dp),
     ) {
-      Text("Lanjut Mapping ke Teman", fontWeight = FontWeight.Bold)
-      Spacer(modifier = Modifier.width(8.dp))
-      Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+      if (uiState.isAutoMatching) {
+        CircularProgressIndicator(
+          color = BagiRataColors.Background,
+          strokeWidth = 2.dp,
+          modifier = Modifier.size(20.dp),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text("Mencocokkan dengan Order Book...", fontWeight = FontWeight.Bold)
+      } else {
+        Text(
+          if (uiState.hasActiveOrderBook) "Auto-Mapping & Cek Teman" else "Lanjut Mapping ke Teman",
+          fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+      }
     }
   }
 

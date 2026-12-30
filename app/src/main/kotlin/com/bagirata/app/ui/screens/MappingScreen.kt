@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,16 +28,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -61,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bagirata.app.model.Formatters
+import com.bagirata.app.model.Person
 import com.bagirata.app.ui.BagiRataUiState
 import com.bagirata.app.ui.theme.BagiRataColors
 import com.bagirata.app.whatsapp.WhatsAppSender
@@ -70,14 +75,17 @@ import com.bagirata.app.whatsapp.WhatsAppSender
 fun MappingScreen(
   uiState: BagiRataUiState,
   onAddPerson: (name: String, phone: String) -> Unit,
+  onLinkPersonContact: (personId: String, name: String?, phone: String) -> Unit,
   onRemovePerson: (personId: String) -> Unit,
   onToggleAssignee: (itemId: String, personId: String) -> Unit,
   onSplitAllEqually: () -> Unit,
+  onRerunAutoMapping: () -> Unit,
   onNext: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   var showManualPersonDialog by remember { mutableStateOf(false) }
+  var linkingPerson by remember { mutableStateOf<Person?>(null) }
 
   val contactPickerLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -88,12 +96,71 @@ fun MappingScreen(
       }
     }
 
+  val linkContactLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      val target = linkingPerson ?: return@rememberLauncherForActivityResult
+      val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+      val picked = WhatsAppSender.extractPickedContact(context, uri)
+      if (picked != null) {
+        onLinkPersonContact(target.id, picked.name, picked.phoneNumber)
+        linkingPerson = null
+      }
+    }
+
   Column(modifier = modifier.fillMaxSize()) {
     LazyColumn(
       modifier = Modifier.weight(1f).fillMaxWidth(),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      if (uiState.autoMatchNotice != null || uiState.hasActiveOrderBook) {
+        item {
+          Card(
+            colors = CardDefaults.cardColors(containerColor = BagiRataColors.EmeraldDeep.copy(alpha = 0.65f)),
+            border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.5f)),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              if (uiState.isAutoMatching) {
+                CircularProgressIndicator(
+                  color = BagiRataColors.EmeraldPrimary,
+                  strokeWidth = 2.dp,
+                  modifier = Modifier.size(18.dp),
+                )
+              } else {
+                Icon(
+                  Icons.Default.AutoAwesome,
+                  contentDescription = null,
+                  tint = BagiRataColors.EmeraldPrimary,
+                  modifier = Modifier.size(18.dp),
+                )
+              }
+              Text(
+                text = uiState.autoMatchNotice ?: "Order Book aktif (${uiState.bookedOrders.size} pesanan)",
+                style = MaterialTheme.typography.bodySmall,
+                color = BagiRataColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+              )
+              if (uiState.hasActiveOrderBook && !uiState.isAutoMatching) {
+                IconButton(onClick = onRerunAutoMapping, modifier = Modifier.size(32.dp)) {
+                  Icon(
+                    Icons.Default.Refresh,
+                    contentDescription = "Auto-Map Ulang",
+                    tint = BagiRataColors.CyanAccent,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
       item {
         Card(
           colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceElevated),
@@ -102,12 +169,26 @@ fun MappingScreen(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-              text = "Kontak WhatsApp Teman (${uiState.people.size})",
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-              color = BagiRataColors.TextPrimary,
-            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "Kontak WhatsApp Teman (${uiState.people.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = BagiRataColors.TextPrimary,
+              )
+              if (uiState.peopleMissingWhatsAppCount > 0) {
+                Text(
+                  text = "${uiState.peopleMissingWhatsAppCount} belum link WA",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = BagiRataColors.AmberWarn,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+            }
 
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -146,13 +227,24 @@ fun MappingScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
               ) {
                 uiState.people.forEach { person ->
+                  val missingWa = !person.hasWhatsAppNumber
                   InputChip(
                     selected = true,
-                    onClick = {},
+                    onClick = {
+                      if (missingWa) linkingPerson = person
+                    },
                     colors =
                       InputChipDefaults.inputChipColors(
-                        selectedContainerColor = BagiRataColors.EmeraldPrimary.copy(alpha = 0.14f),
-                        selectedLabelColor = BagiRataColors.TextPrimary,
+                        selectedContainerColor =
+                          if (missingWa) BagiRataColors.AmberBg else BagiRataColors.EmeraldPrimary.copy(alpha = 0.14f),
+                        selectedLabelColor = if (missingWa) BagiRataColors.AmberWarn else BagiRataColors.TextPrimary,
+                      ),
+                    border =
+                      InputChipDefaults.inputChipBorder(
+                        enabled = true,
+                        selected = true,
+                        selectedBorderColor =
+                          if (missingWa) BagiRataColors.AmberWarn.copy(alpha = 0.65f) else BagiRataColors.EmeraldPrimary.copy(alpha = 0.4f),
                       ),
                     leadingIcon = {
                       Box(
@@ -160,7 +252,7 @@ fun MappingScreen(
                           Modifier
                             .size(20.dp)
                             .clip(CircleShape)
-                            .background(BagiRataColors.EmeraldPrimary),
+                            .background(if (missingWa) BagiRataColors.AmberWarn else BagiRataColors.EmeraldPrimary),
                         contentAlignment = Alignment.Center,
                       ) {
                         Text(
@@ -172,7 +264,13 @@ fun MappingScreen(
                       }
                     },
                     label = {
-                      Text("${person.name} (${Formatters.formatDisplayPhone(person.phoneNumber)})")
+                      Text(
+                        if (missingWa) {
+                          "${person.name} • Tap link WA"
+                        } else {
+                          "${person.name} (${Formatters.formatDisplayPhone(person.phoneNumber)})"
+                        }
+                      )
                     },
                     trailingIcon = {
                       IconButton(
@@ -251,13 +349,39 @@ fun MappingScreen(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(
-                text = "${item.quantity}x ${item.name}",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = BagiRataColors.TextPrimary,
-                modifier = Modifier.weight(1f),
-              )
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                  text = "${item.quantity}x ${item.name}",
+                  style = MaterialTheme.typography.bodyLarge,
+                  fontWeight = FontWeight.SemiBold,
+                  color = BagiRataColors.TextPrimary,
+                )
+                if (item.autoMappedFromAudio) {
+                  Row(
+                    modifier =
+                      Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(BagiRataColors.EmeraldPrimary.copy(alpha = 0.14f))
+                        .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
+                    Icon(
+                      Icons.Default.AutoAwesome,
+                      contentDescription = null,
+                      tint = BagiRataColors.EmeraldPrimary,
+                      modifier = Modifier.size(11.dp),
+                    )
+                    Text(
+                      text = "Auto-mapped dari audio",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = BagiRataColors.EmeraldPrimary,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                  }
+                }
+              }
               Text(
                 text = Formatters.formatRupiah(item.totalPrice),
                 style = MaterialTheme.typography.bodyLarge,
@@ -331,6 +455,21 @@ fun MappingScreen(
         onAddPerson(name, phone)
         showManualPersonDialog = false
       },
+    )
+  }
+
+  linkingPerson?.let { person ->
+    LinkWhatsAppDialog(
+      person = person,
+      onPickContact = {
+        val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        linkContactLauncher.launch(intent)
+      },
+      onSaveManualPhone = { phone ->
+        onLinkPersonContact(person.id, null, phone)
+        linkingPerson = null
+      },
+      onDismiss = { linkingPerson = null },
     )
   }
 }
