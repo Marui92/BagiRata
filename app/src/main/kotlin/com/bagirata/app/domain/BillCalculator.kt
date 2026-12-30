@@ -63,6 +63,7 @@ object BillCalculator {
   fun buildWhatsAppMessage(
     summary: PersonBillSummary,
     billTitle: String,
+    narrative: String? = null,
   ): String {
     val sb = StringBuilder()
     val title = billTitle.ifBlank { "Split Bill BagiRata" }
@@ -90,6 +91,12 @@ object BillCalculator {
       sb.appendLine("Diskon: -${Formatters.formatRupiah(summary.discountShare)}")
     }
     sb.appendLine("*Total Tagihan: ${Formatters.formatRupiah(summary.grandTotal)}*")
+    val cleanNarrative = narrative?.trim().orEmpty()
+    if (cleanNarrative.isNotBlank()) {
+      sb.appendLine()
+      sb.appendLine("💡 *Catatan Buat ${summary.person.name}:*")
+      sb.appendLine(cleanNarrative)
+    }
     sb.appendLine()
     sb.append("Dikirim via BagiRata")
     return sb.toString()

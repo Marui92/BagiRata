@@ -11,6 +11,7 @@ import com.bagirata.app.data.ApiKeyStore
 import com.bagirata.app.data.OrderBookStore
 import com.bagirata.app.domain.BillCalculator
 import com.bagirata.app.domain.OrderBookMatcher
+import com.bagirata.app.domain.WhatsAppNarrativeGenerator
 import com.bagirata.app.model.BillExtras
 import com.bagirata.app.model.BillItem
 import com.bagirata.app.model.BookedOrderItem
@@ -19,6 +20,8 @@ import com.bagirata.app.model.Formatters
 import com.bagirata.app.model.OrderBookSession
 import com.bagirata.app.model.Person
 import com.bagirata.app.model.PersonBillSummary
+import com.bagirata.app.model.PersonNarrative
+import com.bagirata.app.model.WhatsAppNarrativeMode
 import com.bagirata.app.ocr.GeminiReceiptScanner
 import com.bagirata.app.ocr.ReceiptOcrHelper
 import java.io.File
@@ -60,6 +63,10 @@ data class BagiRataUiState(
   val isAutoMatching: Boolean = false,
   val autoMatchNotice: String? = null,
   val savedDraftSession: OrderBookSession? = null,
+  // WhatsApp personalized narrative state (auto-enabled in RANDOM mode)
+  val narrativeMode: WhatsAppNarrativeMode = WhatsAppNarrativeMode.RANDOM,
+  val personNarratives: Map<String, PersonNarrative> = emptyMap(),
+  val isGeneratingNarratives: Boolean = false,
 ) {
   val itemsSubtotal: Long
     get() = items.sumOf { it.totalPrice }
@@ -78,6 +85,9 @@ data class BagiRataUiState(
 
   val peopleMissingWhatsAppCount: Int
     get() = people.count { !it.hasWhatsAppNumber }
+
+  val sentCount: Int
+    get() = people.count { it.isSent }
 }
 
 class BagiRataViewModel : ViewModel() {
@@ -86,6 +96,7 @@ class BagiRataViewModel : ViewModel() {
   val uiState: StateFlow<BagiRataUiState> = _uiState.asStateFlow()
 
   private var hasInitializedDraft = false
+  private var lastNarrativeSignature: String? = null
 
   fun initDraftIfNeeded(context: Context) {
     if (hasInitializedDraft) return
@@ -687,13 +698,63 @@ class BagiRataViewModel : ViewModel() {
   }
 
   fun markPersonSent(personId: String, sent: Boolean = true) {
+    val now = if (sent) System.currentTimeMillis() else null
     _uiState.update { state ->
       state.copy(
         people =
           state.people.map { person ->
-            if (person.id == personId) person.copy(isSent = sent) else person
+            if (person.id == personId) person.copy(isSent = sent, sentAtEpochMs = now) else person
           }
       )
+    }
+  }
+
+  fun setNarrativeMode(context: Context, mode: WhatsAppNarrativeMode) {
+    _uiState.update { it.copy(narrativeMode = mode) }
+    if (mode == WhatsAppNarrativeMode.OFF) {
+      lastNarrativeSignature = null
+      _uiState.update { it.copy(personNarratives = emptyMap(), isGeneratingNarratives = false) }
+    } else {
+      ensureNarrativesGenerated(context, forceRegenerate = true)
+    }
+  }
+
+  fun ensureNarrativesGenerated(context: Context, forceRegenerate: Boolean = false) {
+    val state = _uiState.value
+    if (state.narrativeMode == WhatsAppNarrativeMode.OFF) return
+    val summaries = state.summaries
+    if (summaries.isEmpty()) return
+
+    val signature =
+      "${state.narrativeMode.name}|${state.billTitle}|" +
+        summaries.joinToString(";") { s ->
+          "${s.person.id}:${s.items.joinToString(",") { "${it.item.name}:${it.item.quantity}/${it.splitCount}" }}"
+        }
+
+    if (!forceRegenerate && signature == lastNarrativeSignature && state.personNarratives.isNotEmpty()) {
+      return
+    }
+    if (state.isGeneratingNarratives && !forceRegenerate) return
+
+    lastNarrativeSignature = signature
+    _uiState.update { it.copy(isGeneratingNarratives = true) }
+
+    viewModelScope.launch {
+      val apiKey = ApiKeyStore.getGeminiApiKey(context)
+      val generated =
+        WhatsAppNarrativeGenerator.generateNarratives(
+          summaries = summaries,
+          billTitle = state.billTitle,
+          mode = state.narrativeMode,
+          apiKey = apiKey,
+        )
+      _uiState.update { current ->
+        if (current.narrativeMode == WhatsAppNarrativeMode.OFF) {
+          current.copy(isGeneratingNarratives = false, personNarratives = emptyMap())
+        } else {
+          current.copy(isGeneratingNarratives = false, personNarratives = generated)
+        }
+      }
     }
   }
 
@@ -701,6 +762,7 @@ class BagiRataViewModel : ViewModel() {
     if (context != null) {
       OrderBookStore.clearSession(context)
     }
+    lastNarrativeSignature = null
     _uiState.value = BagiRataUiState()
   }
 }

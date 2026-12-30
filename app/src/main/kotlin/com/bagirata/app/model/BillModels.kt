@@ -18,10 +18,25 @@ data class Person(
   val name: String,
   val phoneNumber: String = "",
   val isSent: Boolean = false,
+  val sentAtEpochMs: Long? = null,
 ) {
   val hasWhatsAppNumber: Boolean
     get() = Formatters.normalizeWhatsAppNumber(phoneNumber).isNotBlank()
 }
+
+enum class WhatsAppNarrativeMode(val label: String, val emoji: String) {
+  RANDOM("Acak", "🎲"),
+  HEALTH("Kesehatan", "💚"),
+  CALORIES("Est. Kalori", "🔥"),
+  FUN("Fun", "😄"),
+  OFF("Matikan", "🚫"),
+}
+
+data class PersonNarrative(
+  val styleLabel: String,
+  val text: String,
+  val usedAi: Boolean,
+)
 
 data class BillExtras(
   val taxAmount: Long = 0L,

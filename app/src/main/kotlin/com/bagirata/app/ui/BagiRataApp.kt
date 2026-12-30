@@ -250,6 +250,8 @@ fun BagiRataApp(
           uiState = uiState,
           onMarkSent = viewModel::markPersonSent,
           onLinkPersonContact = { id, name, phone -> viewModel.linkPersonContact(id, name, phone, context) },
+          onEnsureNarratives = { force -> viewModel.ensureNarrativesGenerated(context, forceRegenerate = force) },
+          onSelectNarrativeMode = { mode -> viewModel.setNarrativeMode(context, mode) },
           onResetAll = { viewModel.resetAll(context) },
           modifier = contentModifier,
         )
