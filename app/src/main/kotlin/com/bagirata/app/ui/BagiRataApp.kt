@@ -3,7 +3,7 @@ package com.bagirata.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,18 +19,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,6 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -90,131 +92,111 @@ fun BagiRataApp(
     navigateBack()
   }
 
+  val isWizardSubStep =
+    uiState.currentStep == SplitStep.REVIEW_ITEMS ||
+      uiState.currentStep == SplitStep.MAPPING ||
+      uiState.currentStep == SplitStep.SEND_WHATSAPP
+
   Scaffold(
     containerColor = BagiRataColors.Background,
     topBar = {
-      Column(modifier = Modifier.background(BagiRataColors.SurfaceCard)) {
-        TopAppBar(
-          colors = TopAppBarDefaults.topAppBarColors(containerColor = BagiRataColors.SurfaceCard),
-          title = {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Box(
-                modifier =
-                  Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(BagiRataColors.LogoNavy)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-              ) {
-                Image(
-                  painter = painterResource(id = R.drawable.bagirata_logo),
-                  contentDescription = "BagiRata Logo",
-                  contentScale = ContentScale.Fit,
-                  modifier = Modifier.height(26.dp),
-                )
-              }
-              Box(
-                modifier =
-                  Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(BagiRataColors.EmeraldDeep)
-                    .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.35f), RoundedCornerShape(50))
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
-              ) {
+      Surface(
+        color = if (uiState.currentStep == SplitStep.SCAN) BagiRataColors.Background else BagiRataColors.SurfaceCard,
+        shadowElevation = if (uiState.currentStep == SplitStep.SCAN) 0.dp else 3.dp,
+      ) {
+        Column {
+          TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            title = {
+              if (uiState.currentStep == SplitStep.SCAN) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Image(
+                    painter = painterResource(id = R.drawable.bagirata_mark),
+                    contentDescription = "BagiRata",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(30.dp),
+                  )
+                  Text(
+                    text = "BagiRata",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = BagiRataColors.TextPrimary,
+                  )
+                }
+              } else {
                 Text(
-                  text = uiState.currentStep.title,
-                  style = MaterialTheme.typography.labelSmall,
+                  text =
+                    when (uiState.currentStep) {
+                      SplitStep.HISTORY -> "Riwayat Transaksi"
+                      SplitStep.ORDER_BOOK -> "Book Pesanan & Audio"
+                      SplitStep.REVIEW_ITEMS -> "Cek Daftar Item"
+                      SplitStep.MAPPING -> "Mapping Pesanan"
+                      SplitStep.SEND_WHATSAPP -> "Kirim Tagihan WA"
+                      SplitStep.SCAN -> "BagiRata"
+                    },
+                  style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Bold,
-                  color = BagiRataColors.EmeraldPrimary,
+                  color = BagiRataColors.TextPrimary,
                 )
               }
-            }
-          },
-          navigationIcon = {
-            if (uiState.currentStep != SplitStep.SCAN) {
-              IconButton(onClick = ::navigateBack) {
-                Icon(
-                  Icons.AutoMirrored.Filled.ArrowBack,
-                  contentDescription = "Kembali",
-                  tint = BagiRataColors.TextPrimary,
-                )
-              }
-            }
-          },
-          actions = {
-            IconButton(
-              onClick = {
-                if (uiState.currentStep == SplitStep.HISTORY) {
-                  viewModel.goToStep(SplitStep.SCAN)
-                } else {
-                  viewModel.openHistoryScreen()
+            },
+            navigationIcon = {
+              if (uiState.currentStep != SplitStep.SCAN) {
+                Box(modifier = Modifier.padding(start = 8.dp)) {
+                  SoftCircleIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = BagiRataColors.TextPrimary,
+                    onClick = ::navigateBack,
+                  )
                 }
               }
-            ) {
-              Icon(
-                Icons.Default.History,
-                contentDescription = "Riwayat Transaksi",
-                tint =
-                  if (uiState.currentStep == SplitStep.HISTORY) {
-                    BagiRataColors.EmeraldPrimary
-                  } else {
-                    BagiRataColors.TextMuted
+            },
+            actions = {
+              Row(
+                modifier = Modifier.padding(end = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                SoftCircleIconButton(
+                  icon = Icons.Default.History,
+                  contentDescription = "Riwayat Transaksi",
+                  tint =
+                    if (uiState.currentStep == SplitStep.HISTORY) {
+                      BagiRataColors.EmeraldPrimary
+                    } else {
+                      BagiRataColors.TextPrimary
+                    },
+                  badgeCount = uiState.transactionHistory.size.takeIf { it > 0 && uiState.currentStep != SplitStep.HISTORY },
+                  onClick = {
+                    if (uiState.currentStep == SplitStep.HISTORY) {
+                      viewModel.goToStep(SplitStep.SCAN)
+                    } else {
+                      viewModel.openHistoryScreen()
+                    }
                   },
-              )
-            }
-            IconButton(onClick = { showSettingsDialog = true }) {
-              Icon(
-                Icons.Default.Settings,
-                contentDescription = "Pengaturan API Key",
-                tint = if (hasGeminiKey) BagiRataColors.EmeraldPrimary else BagiRataColors.TextMuted,
-              )
-            }
-          },
-        )
+                )
+                SoftCircleIconButton(
+                  icon = Icons.Default.Settings,
+                  contentDescription = "Pengaturan API Key",
+                  tint = if (hasGeminiKey) BagiRataColors.EmeraldPrimary else BagiRataColors.TextPrimary,
+                  showStatusDot = hasGeminiKey,
+                  onClick = { showSettingsDialog = true },
+                )
+              }
+            },
+          )
 
-        when (uiState.currentStep) {
-          SplitStep.ORDER_BOOK -> {
-            Row(
-              modifier =
-                Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 16.dp, vertical = 6.dp)
-                  .clip(RoundedCornerShape(10.dp))
-                  .background(BagiRataColors.EmeraldDeep)
-                  .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                  .padding(horizontal = 12.dp, vertical = 7.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Icon(
-                Icons.Default.Mic,
-                contentDescription = null,
-                tint = BagiRataColors.EmeraldPrimary,
-                modifier = Modifier.size(16.dp),
-              )
-              Text(
-                text = "Pra-Bill • Catat & rekam pesanan dulu, auto-map saat struk keluar",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = BagiRataColors.EmeraldPrimary,
-              )
-            }
-          }
-
-          SplitStep.HISTORY -> Unit
-
-          else -> {
-            StepIndicatorRow(
+          if (isWizardSubStep) {
+            ModernStepProgressBar(
               currentStep = uiState.currentStep,
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+              modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
             )
           }
         }
-
-        HorizontalDivider(color = BagiRataColors.BorderSubtle)
       }
     },
   ) { innerPadding ->
@@ -321,6 +303,133 @@ fun BagiRataApp(
 }
 
 @Composable
+private fun SoftCircleIconButton(
+  icon: ImageVector,
+  contentDescription: String,
+  tint: Color,
+  badgeCount: Int? = null,
+  showStatusDot: Boolean = false,
+  onClick: () -> Unit,
+) {
+  Box(contentAlignment = Alignment.TopEnd) {
+    Surface(
+      shape = CircleShape,
+      color = BagiRataColors.SurfaceCard,
+      shadowElevation = 2.dp,
+      modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick),
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
+      }
+    }
+    if (badgeCount != null) {
+      Box(
+        modifier =
+          Modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .background(BagiRataColors.BrandCoral),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = if (badgeCount > 9) "9+" else badgeCount.toString(),
+          style = MaterialTheme.typography.labelSmall,
+          fontWeight = FontWeight.Bold,
+          color = Color.White,
+        )
+      }
+    } else if (showStatusDot) {
+      Box(
+        modifier =
+          Modifier
+            .padding(2.dp)
+            .size(9.dp)
+            .clip(CircleShape)
+            .background(BagiRataColors.SuccessGreen)
+      )
+    }
+  }
+}
+
+@Composable
+private fun ModernStepProgressBar(
+  currentStep: SplitStep,
+  modifier: Modifier = Modifier,
+) {
+  val steps = SplitStep.mainFlowSteps
+  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      steps.forEachIndexed { index, step ->
+        val isActive = step == currentStep
+        val isCompleted = step.stepNumber < currentStep.stepNumber
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(
+            modifier =
+              Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(
+                  when {
+                    isCompleted -> BagiRataColors.SuccessGreen
+                    isActive -> BagiRataColors.EmeraldPrimary
+                    else -> BagiRataColors.SurfaceElevated
+                  }
+                ),
+            contentAlignment = Alignment.Center,
+          ) {
+            if (isCompleted) {
+              Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+            } else {
+              Text(
+                text = step.stepNumber.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (isActive) Color.White else BagiRataColors.TextMuted,
+              )
+            }
+          }
+          Spacer(modifier = Modifier.width(4.dp))
+          Text(
+            text = step.title.substringBefore(" "),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (isActive || isCompleted) FontWeight.Bold else FontWeight.Medium,
+            color =
+              when {
+                isActive -> BagiRataColors.EmeraldPrimary
+                isCompleted -> BagiRataColors.SuccessGreen
+                else -> BagiRataColors.TextMuted
+              },
+            maxLines = 1,
+          )
+        }
+
+        if (index < steps.lastIndex) {
+          Box(
+            modifier =
+              Modifier
+                .weight(1f)
+                .padding(horizontal = 6.dp)
+                .height(2.5.dp)
+                .clip(RoundedCornerShape(50))
+                .background(
+                  if (step.stepNumber < currentStep.stepNumber) {
+                    Brush.horizontalGradient(listOf(BagiRataColors.SuccessGreen, BagiRataColors.EmeraldPrimary))
+                  } else {
+                    Brush.horizontalGradient(listOf(BagiRataColors.BorderSubtle, BagiRataColors.BorderSubtle))
+                  }
+                )
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
 private fun GeminiApiKeyDialog(
   initialKey: String,
   onDismiss: () -> Unit,
@@ -360,81 +469,4 @@ private fun GeminiApiKeyDialog(
       }
     },
   )
-}
-
-@Composable
-private fun StepIndicatorRow(
-  currentStep: SplitStep,
-  modifier: Modifier = Modifier,
-) {
-  Row(
-    modifier = modifier,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    SplitStep.mainFlowSteps.forEach { step ->
-      val isActive = step == currentStep
-      val isCompleted = step.stepNumber < currentStep.stepNumber
-      val pillColor =
-        when {
-          isActive -> BagiRataColors.EmeraldDeep
-          isCompleted -> BagiRataColors.SuccessBg
-          else -> BagiRataColors.SurfaceElevated
-        }
-      val borderColor =
-        when {
-          isActive -> BagiRataColors.EmeraldPrimary
-          isCompleted -> BagiRataColors.SuccessGreen.copy(alpha = 0.45f)
-          else -> BagiRataColors.BorderSubtle
-        }
-      val badgeBg =
-        when {
-          isActive -> BagiRataColors.EmeraldPrimary
-          isCompleted -> BagiRataColors.SuccessGreen
-          else -> BagiRataColors.BorderSubtle
-        }
-      val textColor =
-        when {
-          isActive -> BagiRataColors.EmeraldPrimary
-          isCompleted -> BagiRataColors.SuccessGreen
-          else -> BagiRataColors.TextMuted
-        }
-
-      Row(
-        modifier =
-          Modifier
-            .weight(1f)
-            .clip(RoundedCornerShape(10.dp))
-            .background(pillColor)
-            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
-            .padding(vertical = 6.dp, horizontal = 6.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Box(
-          modifier =
-            Modifier
-              .size(18.dp)
-              .clip(CircleShape)
-              .background(badgeBg),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = step.stepNumber.toString(),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = if (isActive || isCompleted) BagiRataColors.OnPrimary else BagiRataColors.TextPrimary,
-          )
-        }
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(
-          text = step.title.substringBefore(" "),
-          style = MaterialTheme.typography.labelSmall,
-          fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-          color = textColor,
-          maxLines = 1,
-        )
-      }
-    }
-  }
 }

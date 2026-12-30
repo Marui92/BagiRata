@@ -223,8 +223,8 @@ fun ReviewItemsScreen(
         items(uiState.items, key = { it.id }) { item ->
           Card(
             colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
-            border = BorderStroke(1.dp, BagiRataColors.BorderSubtle),
-            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Row(
@@ -288,9 +288,9 @@ fun ReviewItemsScreen(
       item {
         Spacer(modifier = Modifier.height(4.dp))
         Card(
-          colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceElevated),
-          border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.35f)),
-          shape = RoundedCornerShape(18.dp),
+          colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+          elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+          shape = RoundedCornerShape(20.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

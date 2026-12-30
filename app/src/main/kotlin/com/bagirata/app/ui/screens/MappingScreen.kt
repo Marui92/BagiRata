@@ -163,9 +163,9 @@ fun MappingScreen(
 
       item {
         Card(
-          colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceElevated),
-          border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.35f)),
-          shape = RoundedCornerShape(18.dp),
+          colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+          elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+          shape = RoundedCornerShape(20.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -252,7 +252,7 @@ fun MappingScreen(
                           Modifier
                             .size(20.dp)
                             .clip(CircleShape)
-                            .background(if (missingWa) BagiRataColors.AmberWarn else BagiRataColors.EmeraldPrimary),
+                            .background(if (missingWa) BagiRataColors.AmberWarn else BagiRataColors.avatarColorFor(person.name)),
                         contentAlignment = Alignment.Center,
                       ) {
                         Text(
@@ -331,16 +331,14 @@ fun MappingScreen(
       items(uiState.items, key = { it.id }) { item ->
         Card(
           colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+          elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
           border =
-            BorderStroke(
-              1.dp,
-              if (item.assignedPersonIds.isNotEmpty()) {
-                BagiRataColors.EmeraldPrimary.copy(alpha = 0.35f)
-              } else {
-                BagiRataColors.BorderSubtle
-              },
-            ),
-          shape = RoundedCornerShape(16.dp),
+            if (item.assignedPersonIds.isNotEmpty()) {
+              BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.3f))
+            } else {
+              null
+            },
+          shape = RoundedCornerShape(18.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

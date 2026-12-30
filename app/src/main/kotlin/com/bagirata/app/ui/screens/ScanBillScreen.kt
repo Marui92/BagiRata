@@ -7,10 +7,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,15 +35,11 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Science
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -126,16 +121,78 @@ fun ScanBillScreen(
   }
 
   Column(
-    modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    // Active Order Book banner (or persisted draft from earlier meal)
+    // 1. Airy Light Brand Hero Card with Transparent Logo (NO dark/black box!)
+    Surface(
+      shape = RoundedCornerShape(26.dp),
+      shadowElevation = 6.dp,
+      color = BagiRataColors.SurfaceCard,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .background(
+              Brush.linearGradient(
+                colors = listOf(Color(0xFFFFFFFF), Color(0xFFF0F9FF), Color(0xFFFFF7ED))
+              )
+            )
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.bagirata_logo),
+            contentDescription = "BagiRata — Split Bill Jadi Mudah",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth(0.74f).height(64.dp),
+          )
+          Text(
+            text = "Scan struk instan atau rekam pesanan saat makan, lalu kirim tagihan otomatis ke WhatsApp teman.",
+            style = MaterialTheme.typography.bodySmall,
+            color = BagiRataColors.TextMuted,
+            textAlign = TextAlign.Center,
+          )
+          // Compact AI engine status pill inside Hero
+          Row(
+            modifier =
+              Modifier
+                .clip(RoundedCornerShape(50))
+                .background(if (hasGeminiKey) BagiRataColors.SuccessBg else BagiRataColors.AmberBg)
+                .clickable(onClick = onOpenSettings)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Default.AutoAwesome,
+              contentDescription = null,
+              tint = if (hasGeminiKey) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+              modifier = Modifier.size(14.dp),
+            )
+            Text(
+              text = if (hasGeminiKey) "Gemini AI Aktif • Ketuk untuk ubah" else "Mode Offline • Aktifkan Gemini AI",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = if (hasGeminiKey) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+            )
+          }
+        }
+      }
+    }
+
+    // Active Order Book or Saved Draft Banner (shown only when relevant)
     if (uiState.hasActiveOrderBook) {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = BagiRataColors.EmeraldDeep),
-        border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(16.dp),
+      Surface(
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = 4.dp,
+        color = BagiRataColors.BrandCoralSoft,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Row(
@@ -143,34 +200,43 @@ fun ScanBillScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Icon(Icons.Default.Mic, contentDescription = null, tint = BagiRataColors.EmeraldPrimary)
+          Box(
+            modifier =
+              Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(BagiRataColors.BrandCoral),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(Icons.Default.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+          }
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Order Book Aktif (${uiState.bookedOrders.size} pesanan • ${uiState.people.size} orang)",
+              text = "Order Book Aktif (${uiState.bookedOrders.size} pesanan)",
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.Bold,
-              color = BagiRataColors.EmeraldPrimary,
+              color = BagiRataColors.TextPrimary,
             )
             Text(
-              text = "Scan struk di bawah — menu akan otomatis di-mapping dari rekaman pesanan.",
+              text = "${uiState.people.size} peserta • Scan struk untuk auto-mapping",
               style = MaterialTheme.typography.bodySmall,
-              color = BagiRataColors.TextPrimary,
+              color = BagiRataColors.TextMuted,
             )
           }
           TextButton(onClick = onOpenOrderBook) {
-            Text("Edit", color = BagiRataColors.EmeraldPrimary, fontWeight = FontWeight.Bold)
+            Text("Edit", color = BagiRataColors.BrandCoral, fontWeight = FontWeight.Bold)
           }
-          IconButton(onClick = onDiscardOrderBook, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus Order Book", tint = BagiRataColors.ErrorSoft)
+          IconButton(onClick = onDiscardOrderBook, modifier = Modifier.size(30.dp)) {
+            Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = BagiRataColors.ErrorSoft, modifier = Modifier.size(18.dp))
           }
         }
       }
     } else if (uiState.savedDraftSession != null) {
       val draft = uiState.savedDraftSession
-      Card(
-        colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
-        border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.4f)),
-        shape = RoundedCornerShape(16.dp),
+      Surface(
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = 4.dp,
+        color = BagiRataColors.EmeraldDeep,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Row(
@@ -178,10 +244,15 @@ fun ScanBillScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Icon(Icons.Default.Mic, contentDescription = null, tint = BagiRataColors.EmeraldPrimary)
+          Box(
+            modifier = Modifier.size(38.dp).clip(CircleShape).background(BagiRataColors.EmeraldPrimary),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(Icons.Default.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+          }
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Lanjutkan Order Book: ${draft.billTitle}",
+              text = "Lanjutkan: ${draft.billTitle}",
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.Bold,
               color = BagiRataColors.TextPrimary,
@@ -189,67 +260,154 @@ fun ScanBillScreen(
             Text(
               text = "${draft.bookedOrders.size} pesanan • ${draft.people.size} peserta tersimpan",
               style = MaterialTheme.typography.bodySmall,
-              color = BagiRataColors.CyanAccent,
+              color = BagiRataColors.BrandBlueDeep,
             )
           }
           TextButton(onClick = onResumeSavedOrderBook) {
             Text("Buka", color = BagiRataColors.EmeraldPrimary, fontWeight = FontWeight.Bold)
           }
-          IconButton(onClick = onDiscardOrderBook, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus Draft", tint = BagiRataColors.ErrorSoft)
+          IconButton(onClick = onDiscardOrderBook, modifier = Modifier.size(30.dp)) {
+            Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = BagiRataColors.ErrorSoft, modifier = Modifier.size(18.dp))
           }
         }
       }
     }
 
-    // Brand Hero Card featuring LOGO.png
-    Box(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(22.dp))
-          .background(BagiRataColors.LogoNavy)
-          .border(
-            1.5.dp,
-            Brush.linearGradient(
-              listOf(
-                BagiRataColors.EmeraldPrimary,
-                BagiRataColors.BrandCoral,
-              )
-            ),
-            RoundedCornerShape(22.dp),
-          )
-          .padding(horizontal = 20.dp, vertical = 18.dp),
-    ) {
-      Column(
+    // 2. Primary Action Bento Grid
+    if (uiState.isScanning) {
+      Surface(
+        shape = RoundedCornerShape(24.dp),
+        shadowElevation = 6.dp,
+        color = BagiRataColors.SurfaceCard,
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Image(
-          painter = painterResource(id = R.drawable.bagirata_logo),
-          contentDescription = "BagiRata — Split Bill Jadi Mudah",
-          contentScale = ContentScale.Fit,
-          modifier = Modifier.fillMaxWidth().height(92.dp),
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(32.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          CircularProgressIndicator(color = BagiRataColors.EmeraldPrimary)
+          Text(
+            text = "Menganalisis struk belanja...",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = BagiRataColors.TextPrimary,
+          )
+        }
+      }
+    } else {
+      // Featured Gradient CTA: Scan Struk Sekarang
+      Surface(
+        shape = RoundedCornerShape(24.dp),
+        shadowElevation = 10.dp,
+        color = BagiRataColors.EmeraldPrimary,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { launchCamera() },
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .background(
+                Brush.linearGradient(
+                  colors = listOf(Color(0xFF0EA5E9), Color(0xFF0284C7), Color(0xFF0369A1))
+                )
+              )
+              .padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier
+                  .size(52.dp)
+                  .clip(RoundedCornerShape(16.dp))
+                  .background(Color.White.copy(alpha = 0.2f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                Icons.Default.CameraAlt,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(28.dp),
+              )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+              Text(
+                text = "Foto Struk Sekarang",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+              )
+              Text(
+                text = "Scan otomatis item, pajak & total struk",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.88f),
+              )
+            }
+            Box(
+              modifier =
+                Modifier
+                  .size(34.dp)
+                  .clip(CircleShape)
+                  .background(Color.White.copy(alpha = 0.22f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+        }
+      }
+
+      // 2-Column Modern Bento Action Row (Galeri + Book & Audio)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        BentoActionCard(
+          title = "Dari Galeri",
+          subtitle = "Pilih foto struk",
+          icon = Icons.Default.PhotoLibrary,
+          iconBg = Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF0284C7))),
+          cardBg = Brush.verticalGradient(listOf(Color.White, Color(0xFFF5FAFF))),
+          badgeText = null,
+          onClick = {
+            pickMediaLauncher.launch(
+              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+          },
+          modifier = Modifier.weight(1f),
         )
-        Text(
-          text = "Scan struk instan atau rekam pesanan pakai audio, lalu kirim rincian patungan langsung ke WhatsApp teman.",
-          style = MaterialTheme.typography.bodySmall,
-          color = Color(0xFFCBD5E1),
-          textAlign = TextAlign.Center,
+
+        BentoActionCard(
+          title = if (uiState.hasActiveOrderBook) "Order Book" else "Book & Audio",
+          subtitle = "Rekam saat pesan",
+          icon = Icons.Default.Mic,
+          iconBg = Brush.linearGradient(listOf(BagiRataColors.BrandCoral, BagiRataColors.BrandCoralEnd)),
+          cardBg = Brush.verticalGradient(listOf(Color.White, BagiRataColors.BrandCoralSoft)),
+          badgeText = "AI",
+          onClick = onOpenOrderBook,
+          modifier = Modifier.weight(1f),
         )
       }
     }
 
-    // Overview Summary Transaksi Card (always visible on Home for quick glance + 1-tap History)
+    // 3. Financial Overview Summary Widget (Elevated, Zero Wireframe Feel)
     val overview = uiState.transactionOverview
-    Card(
-      colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
-      border = BorderStroke(1.dp, BagiRataColors.BorderSubtle),
-      shape = RoundedCornerShape(18.dp),
-      modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenHistory),
+    Surface(
+      shape = RoundedCornerShape(24.dp),
+      shadowElevation = 5.dp,
+      color = BagiRataColors.SurfaceCard,
+      modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(onClick = onOpenHistory),
     ) {
-      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -262,7 +420,7 @@ fun ScanBillScreen(
             Box(
               modifier =
                 Modifier
-                  .size(32.dp)
+                  .size(34.dp)
                   .clip(RoundedCornerShape(10.dp))
                   .background(BagiRataColors.EmeraldDeep),
               contentAlignment = Alignment.Center,
@@ -274,255 +432,211 @@ fun ScanBillScreen(
                 modifier = Modifier.size(18.dp),
               )
             }
-            Text(
-              text = "Overview Transaksi",
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold,
-              color = BagiRataColors.TextPrimary,
-            )
+            Column {
+              Text(
+                text = "Overview Transaksi",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = BagiRataColors.TextPrimary,
+              )
+              Text(
+                text =
+                  if (overview.totalTransactions == 0) {
+                    "Riwayat patungan tersimpan otomatis"
+                  } else {
+                    "Bulan ini: ${overview.thisMonthTransactions} struk"
+                  },
+                style = MaterialTheme.typography.labelSmall,
+                color = BagiRataColors.TextMuted,
+              )
+            }
           }
-          Row(verticalAlignment = Alignment.CenterVertically) {
+
+          Row(
+            modifier =
+              Modifier
+                .clip(RoundedCornerShape(50))
+                .background(BagiRataColors.EmeraldDeep)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             Text(
-              text = "Lihat Riwayat",
-              style = MaterialTheme.typography.labelMedium,
+              text = "Riwayat",
+              style = MaterialTheme.typography.labelSmall,
               color = BagiRataColors.EmeraldPrimary,
-              fontWeight = FontWeight.SemiBold,
+              fontWeight = FontWeight.Bold,
             )
             Spacer(modifier = Modifier.width(2.dp))
             Icon(
               Icons.AutoMirrored.Filled.ArrowForward,
               contentDescription = null,
               tint = BagiRataColors.EmeraldPrimary,
-              modifier = Modifier.size(15.dp),
+              modifier = Modifier.size(13.dp),
             )
           }
         }
 
-        if (overview.totalTransactions == 0) {
-          Text(
-            text = "Belum ada transaksi tersimpan. Selesaikan split bill pertamamu untuk melihat ringkasan pengeluaran & riwayat.",
-            style = MaterialTheme.typography.bodySmall,
-            color = BagiRataColors.TextMuted,
-          )
-        } else {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            HomeOverviewChip(
-              label = "Total Patungan",
-              value = Formatters.formatRupiah(overview.totalNominal),
-              valueColor = BagiRataColors.EmeraldPrimary,
-              modifier = Modifier.weight(1.4f),
-            )
-            HomeOverviewChip(
-              label = "Transaksi",
-              value = "${overview.totalTransactions} struk",
-              valueColor = BagiRataColors.TextPrimary,
-              modifier = Modifier.weight(0.9f),
-            )
-            HomeOverviewChip(
-              label = "WA Terkirim",
-              value = "${overview.totalSentRecipients}/${overview.totalBillRecipients}",
-              valueColor = BagiRataColors.SuccessGreen,
-              modifier = Modifier.weight(0.9f),
-            )
-          }
-        }
-      }
-    }
-
-    // AI/Offline mode status bar
-    Row(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(12.dp))
-          .background(BagiRataColors.SurfaceCard)
-          .border(
-            1.dp,
-            if (hasGeminiKey) BagiRataColors.SuccessGreen.copy(alpha = 0.4f) else BagiRataColors.BorderSubtle,
-            RoundedCornerShape(12.dp),
-          )
-          .clickable(onClick = onOpenSettings)
-          .padding(horizontal = 14.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Icon(
-        imageVector = Icons.Default.AutoAwesome,
-        contentDescription = null,
-        tint = if (hasGeminiKey) BagiRataColors.SuccessGreen else BagiRataColors.BrandCoral,
-        modifier = Modifier.size(18.dp),
-      )
-      Text(
-        text =
-          if (hasGeminiKey) {
-            "Mode: Gemini AI Vision & Audio (Aktif) • Ketuk untuk ubah"
-          } else {
-            "Mode: Offline • Ketuk untuk set Gemini API Key"
-          },
-        style = MaterialTheme.typography.bodySmall,
-        fontWeight = FontWeight.SemiBold,
-        color = if (hasGeminiKey) BagiRataColors.SuccessGreen else BagiRataColors.TextMuted,
-      )
-    }
-
-    if (uiState.isScanning) {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
-        border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.35f)),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Column(
-          modifier = Modifier.fillMaxWidth().padding(28.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-          CircularProgressIndicator(color = BagiRataColors.EmeraldPrimary)
-          Text(
-            text = "Menganalisis struk belanja...",
-            style = MaterialTheme.typography.titleMedium,
-            color = BagiRataColors.TextPrimary,
-          )
-        }
-      }
-    } else {
-      Button(
-        onClick = { launchCamera() },
-        shape = RoundedCornerShape(16.dp),
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = BagiRataColors.EmeraldPrimary,
-            contentColor = BagiRataColors.OnPrimary,
-          ),
-        modifier = Modifier.fillMaxWidth().height(56.dp),
-      ) {
-        Icon(Icons.Default.CameraAlt, contentDescription = null)
-        Spacer(modifier = Modifier.width(10.dp))
-        Text("Foto Struk Sekarang", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-      }
-
-      OutlinedButton(
-        onClick = {
-          pickMediaLauncher.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-          )
-        },
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f)),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = BagiRataColors.SurfaceCard, contentColor = BagiRataColors.EmeraldPrimary),
-        modifier = Modifier.fillMaxWidth().height(52.dp),
-      ) {
-        Icon(Icons.Default.PhotoLibrary, contentDescription = null)
-        Spacer(modifier = Modifier.width(10.dp))
-        Text("Pilih Foto Struk dari Galeri", fontWeight = FontWeight.SemiBold)
-      }
-
-      // Optional Pre-Bill Audio Order Book entry
-      Card(
-        colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
-        border = BorderStroke(1.dp, BagiRataColors.BrandCoral.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenOrderBook),
-      ) {
         Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Box(
-            modifier =
-              Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(BagiRataColors.BrandCoral.copy(alpha = 0.14f))
-                .border(1.dp, BagiRataColors.BrandCoral.copy(alpha = 0.4f), CircleShape),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(Icons.Default.Mic, contentDescription = null, tint = BagiRataColors.BrandCoral)
-          }
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = if (uiState.hasActiveOrderBook) "Kelola Order Book & Audio" else "Book Pesanan & Rekam Audio",
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold,
-              color = BagiRataColors.TextPrimary,
-            )
-            Text(
-              text = "Opsional • Rekam pesanan saat pesan, lalu auto-mapping saat bill keluar",
-              style = MaterialTheme.typography.bodySmall,
-              color = BagiRataColors.TextMuted,
-            )
-          }
+          HomeMetricTile(
+            label = "Total Patungan",
+            value = Formatters.formatRupiah(overview.totalNominal),
+            bgColor = Color(0xFFF0F9FF),
+            valueColor = BagiRataColors.EmeraldPrimary,
+            modifier = Modifier.weight(1.45f),
+          )
+          HomeMetricTile(
+            label = "Struk",
+            value = "${overview.totalTransactions}",
+            bgColor = BagiRataColors.BrandCoralSoft,
+            valueColor = BagiRataColors.BrandCoral,
+            modifier = Modifier.weight(0.75f),
+          )
+          HomeMetricTile(
+            label = "Terkirim",
+            value = "${overview.totalSentRecipients}/${overview.totalBillRecipients}",
+            bgColor = BagiRataColors.SuccessBg,
+            valueColor = BagiRataColors.SuccessGreen,
+            modifier = Modifier.weight(0.9f),
+          )
         }
       }
+    }
 
+    // 4. Clean Soft Quick-Action Pills (Input Manual & Contoh Struk)
+    if (!uiState.isScanning) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        OutlinedButton(
+        SoftQuickPill(
+          icon = Icons.Default.EditNote,
+          label = "Input Manual",
           onClick = onStartManual,
-          shape = RoundedCornerShape(14.dp),
-          border = BorderStroke(1.dp, BagiRataColors.BorderSubtle),
-          colors = ButtonDefaults.outlinedButtonColors(containerColor = BagiRataColors.SurfaceCard, contentColor = BagiRataColors.TextPrimary),
-          modifier = Modifier.weight(1f).height(48.dp),
-        ) {
-          Icon(Icons.Default.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Input Manual")
-        }
-
-        OutlinedButton(
+          modifier = Modifier.weight(1f),
+        )
+        SoftQuickPill(
+          icon = Icons.Default.Science,
+          label = "Contoh Struk",
           onClick = onLoadDemo,
-          shape = RoundedCornerShape(14.dp),
-          border = BorderStroke(1.dp, BagiRataColors.BorderSubtle),
-          colors = ButtonDefaults.outlinedButtonColors(containerColor = BagiRataColors.SurfaceCard, contentColor = BagiRataColors.TextPrimary),
-          modifier = Modifier.weight(1f).height(48.dp),
-        ) {
-          Icon(Icons.Default.Science, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Contoh Struk")
-        }
+          modifier = Modifier.weight(1f),
+        )
       }
     }
 
     if (uiState.scanError != null) {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = BagiRataColors.ErrorBg),
-        border = BorderStroke(1.dp, BagiRataColors.ErrorSoft.copy(alpha = 0.4f)),
-        shape = RoundedCornerShape(14.dp),
+      Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = BagiRataColors.ErrorBg,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text(
           text = uiState.scanError,
           color = MaterialTheme.colorScheme.onErrorContainer,
-          style = MaterialTheme.typography.bodyMedium,
-          modifier = Modifier.padding(16.dp),
+          style = MaterialTheme.typography.bodySmall,
+          fontWeight = FontWeight.Medium,
+          modifier = Modifier.padding(14.dp),
         )
+      }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+  }
+}
+
+@Composable
+private fun BentoActionCard(
+  title: String,
+  subtitle: String,
+  icon: ImageVector,
+  iconBg: Brush,
+  cardBg: Brush,
+  badgeText: String?,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    shape = RoundedCornerShape(22.dp),
+    shadowElevation = 5.dp,
+    color = BagiRataColors.SurfaceCard,
+    modifier = modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick),
+  ) {
+    Box(
+      modifier = Modifier.fillMaxWidth().background(cardBg).padding(16.dp),
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.Top,
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(iconBg),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+          }
+
+          if (badgeText != null) {
+            Box(
+              modifier =
+                Modifier
+                  .clip(RoundedCornerShape(50))
+                  .background(BagiRataColors.BrandCoral)
+                  .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+              Text(
+                text = badgeText,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+              )
+            }
+          }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = BagiRataColors.TextPrimary,
+          )
+          Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = BagiRataColors.TextMuted,
+            maxLines = 1,
+          )
+        }
       }
     }
   }
 }
 
 @Composable
-private fun HomeOverviewChip(
+private fun HomeMetricTile(
   label: String,
   value: String,
+  bgColor: Color,
   valueColor: Color,
   modifier: Modifier = Modifier,
 ) {
   Column(
     modifier =
       modifier
-        .clip(RoundedCornerShape(12.dp))
-        .background(BagiRataColors.SurfaceElevated)
-        .padding(horizontal = 10.dp, vertical = 8.dp),
-    verticalArrangement = Arrangement.spacedBy(2.dp),
+        .clip(RoundedCornerShape(14.dp))
+        .background(bgColor)
+        .padding(horizontal = 10.dp, vertical = 10.dp),
+    verticalArrangement = Arrangement.spacedBy(3.dp),
   ) {
-    Text(text = label, style = MaterialTheme.typography.labelSmall, color = BagiRataColors.TextMuted)
+    Text(text = label, style = MaterialTheme.typography.labelSmall, color = BagiRataColors.TextMuted, maxLines = 1)
     Text(
       text = value,
       style = MaterialTheme.typography.titleSmall,
@@ -530,6 +644,36 @@ private fun HomeOverviewChip(
       color = valueColor,
       maxLines = 1,
     )
+  }
+}
+
+@Composable
+private fun SoftQuickPill(
+  icon: ImageVector,
+  label: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = BagiRataColors.SurfaceCard,
+    shadowElevation = 2.dp,
+    modifier = modifier.height(48.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(icon, contentDescription = null, tint = BagiRataColors.TextMuted, modifier = Modifier.size(18.dp))
+      Spacer(modifier = Modifier.width(6.dp))
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = BagiRataColors.TextPrimary,
+      )
+    }
   }
 }
 

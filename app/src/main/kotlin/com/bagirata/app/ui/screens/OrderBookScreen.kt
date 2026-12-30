@@ -243,136 +243,149 @@ fun OrderBookScreen(
         )
       }
 
-      // Audio recording card
+      // Audio recording card (warm coral-tinted elevated studio card)
       item {
-        Box(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(22.dp))
-              .background(
-                Brush.linearGradient(
-                  colors =
-                    if (isRecording) {
-                      listOf(BagiRataColors.ErrorSoft.copy(alpha = 0.22f), BagiRataColors.SurfaceCard)
-                    } else {
-                      listOf(
-                        BagiRataColors.EmeraldPrimary.copy(alpha = 0.16f),
-                        BagiRataColors.CyanAccent.copy(alpha = 0.08f),
-                        BagiRataColors.SurfaceCard,
-                      )
-                    }
-                )
-              )
-              .border(
-                1.dp,
-                if (isRecording) BagiRataColors.ErrorSoft.copy(alpha = 0.65f) else BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f),
-                RoundedCornerShape(22.dp),
-              )
-              .padding(18.dp),
+        Card(
+          colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+          elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
+          shape = RoundedCornerShape(24.dp),
+          modifier = Modifier.fillMaxWidth(),
         ) {
-          Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Row(
-              modifier =
-                Modifier
-                  .clip(RoundedCornerShape(50))
-                  .background(BagiRataColors.SurfaceElevated)
-                  .border(
-                    1.dp,
-                    if (hasGeminiKey) BagiRataColors.EmeraldPrimary.copy(alpha = 0.4f) else BagiRataColors.CyanAccent.copy(alpha = 0.4f),
-                    RoundedCornerShape(50),
+          Box(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .background(
+                  Brush.linearGradient(
+                    colors =
+                      if (isRecording) {
+                        listOf(BagiRataColors.ErrorBg, BagiRataColors.SurfaceCard)
+                      } else {
+                        listOf(BagiRataColors.SurfaceCard, BagiRataColors.BrandCoralSoft)
+                      }
                   )
-                  .clickable(onClick = onOpenSettings)
-                  .padding(horizontal = 12.dp, vertical = 5.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
+                )
+                .padding(20.dp),
+          ) {
+            Column(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              Icon(
-                Icons.Default.AutoAwesome,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = if (hasGeminiKey) BagiRataColors.EmeraldPrimary else BagiRataColors.CyanAccent,
-              )
-              Text(
-                text = if (hasGeminiKey) "Gemini AI Audio (Aktif)" else "Suara Offline • Tap set Gemini Key",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (hasGeminiKey) BagiRataColors.EmeraldPrimary else BagiRataColors.CyanAccent,
-                fontWeight = FontWeight.SemiBold,
-              )
-            }
-
-            if (uiState.isProcessingAudio) {
-              CircularProgressIndicator(color = BagiRataColors.EmeraldPrimary)
-              Text(
-                text = "AI sedang memetakan pesanan dari rekaman audio...",
-                style = MaterialTheme.typography.titleSmall,
-                color = BagiRataColors.TextPrimary,
-                textAlign = TextAlign.Center,
-              )
-            } else {
-              Box(
+              Row(
                 modifier =
                   Modifier
-                    .size(76.dp)
-                    .clip(CircleShape)
-                    .background(if (isRecording) BagiRataColors.ErrorSoft else BagiRataColors.EmeraldPrimary)
-                    .clickable(onClick = ::toggleRecording),
-                contentAlignment = Alignment.Center,
+                    .clip(RoundedCornerShape(50))
+                    .background(if (hasGeminiKey) BagiRataColors.SuccessBg else BagiRataColors.AmberBg)
+                    .clickable(onClick = onOpenSettings)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 Icon(
-                  imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
-                  contentDescription = if (isRecording) "Hentikan Rekam" else "Mulai Rekam Pesanan",
-                  tint = BagiRataColors.OnPrimary,
-                  modifier = Modifier.size(36.dp),
+                  Icons.Default.AutoAwesome,
+                  contentDescription = null,
+                  modifier = Modifier.size(14.dp),
+                  tint = if (hasGeminiKey) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+                )
+                Text(
+                  text = if (hasGeminiKey) "Gemini AI Audio (Aktif)" else "Suara Offline • Tap set Gemini Key",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = if (hasGeminiKey) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+                  fontWeight = FontWeight.Bold,
                 )
               }
 
-              if (isRecording) {
-                val mins = recordingSeconds / 60
-                val secs = recordingSeconds % 60
+              if (uiState.isProcessingAudio) {
+                CircularProgressIndicator(color = BagiRataColors.BrandCoral)
                 Text(
-                  text = "Merekam... %02d:%02d — Ketuk untuk selesai".format(mins, secs),
+                  text = "AI sedang memetakan pesanan dari rekaman audio...",
                   style = MaterialTheme.typography.titleSmall,
-                  fontWeight = FontWeight.Bold,
-                  color = BagiRataColors.ErrorSoft,
+                  color = BagiRataColors.TextPrimary,
+                  textAlign = TextAlign.Center,
                 )
-                if (livePartialTranscript.isNotBlank()) {
+              } else {
+                Box(
+                  modifier =
+                    Modifier
+                      .size(84.dp)
+                      .clip(CircleShape)
+                      .background(
+                        if (isRecording) {
+                          BagiRataColors.ErrorSoft.copy(alpha = 0.18f)
+                        } else {
+                          BagiRataColors.BrandCoral.copy(alpha = 0.15f)
+                        }
+                      ),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Box(
+                    modifier =
+                      Modifier
+                        .size(66.dp)
+                        .clip(CircleShape)
+                        .background(
+                          if (isRecording) {
+                            Brush.linearGradient(listOf(BagiRataColors.ErrorSoft, BagiRataColors.ErrorSoft))
+                          } else {
+                            Brush.linearGradient(listOf(BagiRataColors.BrandCoral, BagiRataColors.BrandCoralEnd))
+                          }
+                        )
+                        .clickable(onClick = ::toggleRecording),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Icon(
+                      imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
+                      contentDescription = if (isRecording) "Hentikan Rekam" else "Mulai Rekam Pesanan",
+                      tint = BagiRataColors.OnPrimary,
+                      modifier = Modifier.size(32.dp),
+                    )
+                  }
+                }
+
+                if (isRecording) {
+                  val mins = recordingSeconds / 60
+                  val secs = recordingSeconds % 60
                   Text(
-                    text = "\"$livePartialTranscript\"",
+                    text = "Merekam... %02d:%02d — Ketuk untuk selesai".format(mins, secs),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = BagiRataColors.ErrorSoft,
+                  )
+                  if (livePartialTranscript.isNotBlank()) {
+                    Text(
+                      text = "\"$livePartialTranscript\"",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = BagiRataColors.TextMuted,
+                      textAlign = TextAlign.Center,
+                    )
+                  }
+                } else {
+                  Text(
+                    text =
+                      if (uiState.bookedOrders.isEmpty()) {
+                        "Rekam Pesanan Meja"
+                      } else {
+                        "Rekam Tambahan Pesanan"
+                      },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = BagiRataColors.TextPrimary,
+                  )
+                  Text(
+                    text = "Contoh: \"Budi nasi goreng 1 sama es teh 2, Ani ayam bakar, pizza sharing buat Budi dan Ani\"",
                     style = MaterialTheme.typography.bodySmall,
                     color = BagiRataColors.TextMuted,
                     textAlign = TextAlign.Center,
                   )
                 }
-              } else {
-                Text(
-                  text =
-                    if (uiState.bookedOrders.isEmpty()) {
-                      "Rekam Pesanan Meja"
-                    } else {
-                      "Rekam Tambahan Pesanan"
-                    },
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                  color = BagiRataColors.TextPrimary,
-                )
-                Text(
-                  text = "Contoh: \"Budi nasi goreng 1 sama es teh 2, Ani ayam bakar, pizza sharing buat Budi dan Ani\"",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = BagiRataColors.TextMuted,
-                  textAlign = TextAlign.Center,
-                )
-              }
 
-              if (!isRecording && uiState.bookedOrders.isEmpty()) {
-                TextButton(onClick = onLoadDemoOrderBook) {
-                  Icon(Icons.Default.Science, contentDescription = null, modifier = Modifier.size(16.dp), tint = BagiRataColors.CyanAccent)
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text("Muat Contoh Hasil Audio", color = BagiRataColors.CyanAccent, style = MaterialTheme.typography.labelLarge)
+                if (!isRecording && uiState.bookedOrders.isEmpty()) {
+                  TextButton(onClick = onLoadDemoOrderBook) {
+                    Icon(Icons.Default.Science, contentDescription = null, modifier = Modifier.size(16.dp), tint = BagiRataColors.EmeraldPrimary)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Muat Contoh Hasil Audio", color = BagiRataColors.EmeraldPrimary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                  }
                 }
               }
             }

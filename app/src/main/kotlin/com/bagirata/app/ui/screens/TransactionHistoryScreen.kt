@@ -22,10 +22,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -232,13 +232,13 @@ private fun TransactionOverviewDashboardCard(overview: TransactionOverviewSummar
     modifier =
       Modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(22.dp))
+        .clip(RoundedCornerShape(24.dp))
         .background(
           Brush.linearGradient(
-            colors = listOf(BagiRataColors.LogoNavy, Color(0xFF15304D))
+            colors = listOf(Color(0xFF0EA5E9), Color(0xFF0284C7), Color(0xFF0369A1))
           )
         )
-        .padding(18.dp),
+        .padding(20.dp),
   ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Row(
@@ -250,7 +250,7 @@ private fun TransactionOverviewDashboardCard(overview: TransactionOverviewSummar
           Text(
             text = "Overview Transaksi",
             style = MaterialTheme.typography.labelMedium,
-            color = Color(0xFF93C5FD),
+            color = Color.White.copy(alpha = 0.85f),
             fontWeight = FontWeight.SemiBold,
           )
           Text(
@@ -263,15 +263,15 @@ private fun TransactionOverviewDashboardCard(overview: TransactionOverviewSummar
         Box(
           modifier =
             Modifier
-              .size(44.dp)
+              .size(46.dp)
               .clip(RoundedCornerShape(14.dp))
-              .background(Color.White.copy(alpha = 0.12f)),
+              .background(Color.White.copy(alpha = 0.2f)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            Icons.Default.ReceiptLong,
+            Icons.AutoMirrored.Filled.ReceiptLong,
             contentDescription = null,
-            tint = Color(0xFF38BDF8),
+            tint = Color.White,
             modifier = Modifier.size(24.dp),
           )
         }
@@ -371,12 +371,8 @@ private fun TransactionHistoryCard(
 
   Card(
     colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
-    border =
-      BorderStroke(
-        1.dp,
-        if (record.isAllSent) BagiRataColors.SuccessGreen.copy(alpha = 0.35f) else BagiRataColors.BorderSubtle,
-      ),
-    shape = RoundedCornerShape(18.dp),
+    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+    shape = RoundedCornerShape(20.dp),
     modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
   ) {
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

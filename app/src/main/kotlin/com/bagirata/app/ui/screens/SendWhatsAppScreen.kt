@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -140,17 +141,13 @@ fun SendWhatsAppScreen(
           modifier =
             Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(20.dp))
+              .clip(RoundedCornerShape(24.dp))
               .background(
                 Brush.linearGradient(
-                  listOf(
-                    BagiRataColors.EmeraldPrimary.copy(alpha = 0.2f),
-                    BagiRataColors.SurfaceElevated,
-                  )
+                  listOf(Color(0xFF0EA5E9), Color(0xFF0284C7), Color(0xFF0369A1))
                 )
               )
-              .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-              .padding(18.dp),
+              .padding(20.dp),
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -162,7 +159,7 @@ fun SendWhatsAppScreen(
                 text = uiState.billTitle.ifBlank { "Ringkasan Tagihan" },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
-                color = BagiRataColors.TextPrimary,
+                color = Color.White,
                 modifier = Modifier.weight(1f),
               )
               Box(
@@ -170,12 +167,7 @@ fun SendWhatsAppScreen(
                   Modifier
                     .clip(RoundedCornerShape(50))
                     .background(
-                      if (allSent) BagiRataColors.SuccessGreen else BagiRataColors.SurfaceCard
-                    )
-                    .border(
-                      1.dp,
-                      if (allSent) BagiRataColors.SuccessGreen else BagiRataColors.BorderSubtle,
-                      RoundedCornerShape(50),
+                      if (allSent) BagiRataColors.SuccessGreen else Color.White.copy(alpha = 0.22f)
                     )
                     .padding(horizontal = 10.dp, vertical = 4.dp),
               ) {
@@ -183,21 +175,21 @@ fun SendWhatsAppScreen(
                   text = "Terkirim ${uiState.sentCount}/${summaries.size}",
                   style = MaterialTheme.typography.labelSmall,
                   fontWeight = FontWeight.Bold,
-                  color = if (allSent) BagiRataColors.OnPrimary else BagiRataColors.EmeraldPrimary,
+                  color = Color.White,
                 )
               }
             }
             Text(
               text = "Total Struk: ${Formatters.formatRupiah(uiState.billGrandTotal)}  •  ${summaries.size} Orang",
               style = MaterialTheme.typography.bodyMedium,
-              color = BagiRataColors.EmeraldPrimary,
+              color = Color.White.copy(alpha = 0.92f),
               fontWeight = FontWeight.SemiBold,
             )
             if (uiState.scannedImageUri != null) {
               Text(
                 text = "Foto struk asli akan ikut dilampirkan saat kirim ke WhatsApp",
                 style = MaterialTheme.typography.bodySmall,
-                color = BagiRataColors.CyanAccent,
+                color = Color(0xFFBAE6FD),
               )
             }
           }
@@ -207,17 +199,9 @@ fun SendWhatsAppScreen(
       // Personalized narrative mode selector (auto-active in RANDOM mode by default)
       item {
         Card(
-          colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceElevated),
-          border =
-            BorderStroke(
-              1.dp,
-              if (uiState.narrativeMode != WhatsAppNarrativeMode.OFF) {
-                BagiRataColors.CyanAccent.copy(alpha = 0.4f)
-              } else {
-                BagiRataColors.BorderSubtle
-              },
-            ),
-          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+          elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+          shape = RoundedCornerShape(18.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -324,12 +308,14 @@ fun SendWhatsAppScreen(
 
         Card(
           colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+          elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
           border =
-            BorderStroke(
-              1.dp,
-              if (summary.person.isSent) BagiRataColors.EmeraldPrimary.copy(alpha = 0.55f) else BagiRataColors.BorderSubtle,
-            ),
-          shape = RoundedCornerShape(18.dp),
+            if (summary.person.isSent) {
+              BorderStroke(1.dp, BagiRataColors.SuccessGreen.copy(alpha = 0.45f))
+            } else {
+              null
+            },
+          shape = RoundedCornerShape(20.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -338,20 +324,20 @@ fun SendWhatsAppScreen(
               horizontalArrangement = Arrangement.spacedBy(12.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
+              val avatarColor = BagiRataColors.avatarColorFor(summary.person.name)
               Box(
                 modifier =
                   Modifier
-                    .size(40.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(BagiRataColors.EmeraldPrimary.copy(alpha = 0.16f))
-                    .border(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f), CircleShape),
+                    .background(avatarColor),
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
                   text = summary.person.name.firstOrNull()?.uppercase() ?: "?",
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Bold,
-                  color = BagiRataColors.EmeraldPrimary,
+                  color = Color.White,
                 )
               }
 
