@@ -56,6 +56,11 @@ data class SubscriptionActionResult(
   val referenceCode: String? = null,
 )
 
+data class SharedBillLinkResult(
+  val code: String,
+  val url: String,
+)
+
 /**
  * HTTP client for the BagiRata Vercel + Neon Postgres backend:
  * - Auth (Register, Login, Google Sign-In, /me)
@@ -214,6 +219,64 @@ object BagiRataBackendClient {
       runCatching {
         val json = requestJson(baseUrl, "/api/subscription/cancel", "POST", token = token, body = JSONObject())
         parseSubscriptionActionResult(json)
+      }
+    }
+
+  suspend fun updateProfile(
+    baseUrl: String,
+    token: String,
+    name: String,
+    currentPassword: String? = null,
+    newPassword: String? = null,
+  ): Result<Pair<AuthUser, String>> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val body = JSONObject().put("name", name.trim())
+        if (!newPassword.isNullOrBlank()) {
+          body.put("currentPassword", currentPassword.orEmpty())
+          body.put("newPassword", newPassword)
+        }
+        val json = requestJson(baseUrl, "/api/auth/me", "PATCH", token = token, body = body)
+        val user =
+          AuthStore.parseUserJson(json.getJSONObject("user").toString())
+            ?: error("Format profil user tidak valid")
+        val msg = json.optString("message", "Profil diperbarui.")
+        user to msg
+      }
+    }
+
+  suspend fun deleteAccount(
+    baseUrl: String,
+    token: String,
+  ): Result<String> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val json = requestJson(baseUrl, "/api/auth/me", "DELETE", token = token)
+        json.optString("message", "Akun berhasil dihapus.")
+      }
+    }
+
+  suspend fun createSharedBill(
+    baseUrl: String,
+    token: String?,
+    existingCode: String?,
+    billTitle: String,
+    payload: JSONObject,
+  ): Result<SharedBillLinkResult> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val body =
+          JSONObject()
+            .put("billTitle", billTitle.ifBlank { "Split Bill BagiRata" })
+            .put("payload", payload)
+        if (!existingCode.isNullOrBlank()) {
+          body.put("code", existingCode.trim())
+        }
+        val json = requestJson(baseUrl, "/api/bills", "POST", token = token?.takeIf { it.isNotBlank() }, body = body)
+        val code = json.optString("code", "").trim()
+        val url = json.optString("url", "").trim()
+        if (code.isBlank() || url.isBlank()) error("Link tagihan gagal dibuat.")
+        SharedBillLinkResult(code = code, url = url)
       }
     }
 

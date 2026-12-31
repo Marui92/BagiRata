@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.QrCode2
@@ -99,12 +100,16 @@ fun ProfileScreen(
   onOpenUpgrade: () -> Unit,
   onSyncNow: () -> Unit,
   onLogout: () -> Unit,
+  onUpdateAccountProfile: (name: String, currentPassword: String?, newPassword: String?, onResult: (Boolean, String) -> Unit) -> Unit,
+  onDeleteAccount: (onResult: (Boolean, String) -> Unit) -> Unit,
   onSaveServerSettings: (backendUrl: String, googleWebClientId: String) -> Unit,
   onSetDefaultNarrativeMode: (WhatsAppNarrativeMode) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   var showAddAccountDialog by remember { mutableStateOf(false) }
+  var showEditAccountDialog by remember { mutableStateOf(false) }
+  var showDeleteAccountDialog by remember { mutableStateOf(false) }
   var showAdvancedOptions by remember { mutableStateOf(false) }
   var selectedProvider by remember(aiConfig.provider) { mutableStateOf(aiConfig.provider) }
   var geminiKeyInput by remember(aiConfig.geminiApiKey) { mutableStateOf(aiConfig.geminiApiKey) }
@@ -294,6 +299,21 @@ fun ProfileScreen(
                 Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Keluar", tint = BagiRataColors.ErrorSoft, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Keluar", color = BagiRataColors.ErrorSoft, fontWeight = FontWeight.SemiBold)
+              }
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              TextButton(onClick = { showEditAccountDialog = true }) {
+                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Edit Profil / Password", style = MaterialTheme.typography.labelMedium)
+              }
+              TextButton(onClick = { showDeleteAccountDialog = true }) {
+                Text("Hapus Akun", style = MaterialTheme.typography.labelMedium, color = BagiRataColors.ErrorSoft)
               }
             }
           }
@@ -721,6 +741,108 @@ fun ProfileScreen(
       },
     )
   }
+
+  if (showEditAccountDialog && uiState.authSession.user != null) {
+    EditAccountDialog(
+      initialName = uiState.authSession.user.name,
+      onDismiss = { showEditAccountDialog = false },
+      onSave = { newName, curPwd, newPwd ->
+        onUpdateAccountProfile(newName, curPwd, newPwd) { ok, msg ->
+          Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+          if (ok) showEditAccountDialog = false
+        }
+      },
+    )
+  }
+
+  if (showDeleteAccountDialog) {
+    AlertDialog(
+      onDismissRequest = { showDeleteAccountDialog = false },
+      containerColor = BagiRataColors.SurfaceCard,
+      title = { Text("Hapus Akun Permanen?", fontWeight = FontWeight.Bold, color = BagiRataColors.ErrorSoft) },
+      text = {
+        Text(
+          text = "Akun BagiRata, data Cloud Sync, dan riwayat langganan Anda di server akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = BagiRataColors.TextMuted,
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            showDeleteAccountDialog = false
+            onDeleteAccount { _, msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.ErrorSoft, contentColor = Color.White),
+        ) {
+          Text("Ya, Hapus Akun", fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showDeleteAccountDialog = false }) { Text("Batal") }
+      },
+    )
+  }
+}
+
+@Composable
+private fun EditAccountDialog(
+  initialName: String,
+  onDismiss: () -> Unit,
+  onSave: (name: String, currentPassword: String?, newPassword: String?) -> Unit,
+) {
+  var name by remember { mutableStateOf(initialName) }
+  var currentPassword by remember { mutableStateOf("") }
+  var newPassword by remember { mutableStateOf("") }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    containerColor = BagiRataColors.SurfaceCard,
+    title = { Text("Edit Profil & Password", fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = { Text("Nama Lengkap") },
+          singleLine = true,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = currentPassword,
+          onValueChange = { currentPassword = it },
+          label = { Text("Password Saat Ini (opsional)") },
+          singleLine = true,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = newPassword,
+          onValueChange = { newPassword = it },
+          label = { Text("Password Baru (min. 6 karakter)") },
+          singleLine = true,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          onSave(
+            name.trim(),
+            currentPassword.takeIf { it.isNotBlank() },
+            newPassword.takeIf { it.isNotBlank() },
+          )
+        },
+        enabled = name.trim().length >= 2 && (newPassword.isBlank() || newPassword.length >= 6),
+      ) {
+        Text("Simpan", fontWeight = FontWeight.Bold)
+      }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
+  )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -23,6 +23,8 @@ test("JWT sign and verify roundtrip works", async () => {
     plan: "free",
     dailyAiLimit: 30,
     planExpiresAt: null,
+    role: "user",
+    isActive: true,
     createdAt: new Date().toISOString(),
   });
   const verified = await verifyAccessToken(token);

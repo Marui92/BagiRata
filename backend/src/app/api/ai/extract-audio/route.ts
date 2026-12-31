@@ -1,7 +1,7 @@
 import { callServerAiJson, getActiveServerAiInfo } from "@/lib/ai";
 import { requireAuthUser } from "@/lib/auth";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/http";
-import { consumeAiQuota } from "@/lib/quota";
+import { consumeAiQuota, recordAiTokenUsage } from "@/lib/quota";
 
 export const maxDuration = 60;
 
@@ -59,14 +59,22 @@ export async function POST(request: Request) {
       'Kembalikan HANYA objek JSON valid dengan format: {"transcript": "", "orders": [{"item_name": "", "quantity": 1, "person_names": [""], "is_shared": false}]}',
     ].join("\n");
 
-    const parsed = await callServerAiJson<Record<string, unknown>>({
+    const aiResult = await callServerAiJson<Record<string, unknown>>({
       prompt,
       audioBase64,
       audioFormat: body.format || "m4a",
       temperature: 0,
     });
 
-    return jsonOk({ ...parsed, quota: quotaCheck.quota });
+    await recordAiTokenUsage({
+      userId: user.id,
+      endpoint: "extract-audio",
+      provider: aiResult.provider,
+      model: aiResult.model,
+      usage: aiResult.usage,
+    });
+
+    return jsonOk({ ...aiResult.data, quota: quotaCheck.quota });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Gagal memproses audio di server.";
     return jsonError(message, 502);

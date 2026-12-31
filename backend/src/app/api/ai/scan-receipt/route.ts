@@ -1,7 +1,7 @@
 import { callServerAiJson, getActiveServerAiInfo } from "@/lib/ai";
 import { requireAuthUser } from "@/lib/auth";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/http";
-import { consumeAiQuota } from "@/lib/quota";
+import { consumeAiQuota, recordAiTokenUsage } from "@/lib/quota";
 
 export const maxDuration = 60;
 
@@ -41,14 +41,22 @@ export async function POST(request: Request) {
       'Kembalikan HANYA objek JSON valid dengan format: {"merchant": "", "items": [{"name": "nama menu", "quantity": 1, "total_price": 25000}], "tax": 0, "service": 0, "discount": 0}',
     ].join("\n");
 
-    const parsed = await callServerAiJson<Record<string, unknown>>({
+    const aiResult = await callServerAiJson<Record<string, unknown>>({
       prompt,
       imageBase64,
       imageMimeType: body.mimeType || "image/jpeg",
       temperature: 0,
     });
 
-    return jsonOk({ ...parsed, quota: quotaCheck.quota });
+    await recordAiTokenUsage({
+      userId: user.id,
+      endpoint: "scan-receipt",
+      provider: aiResult.provider,
+      model: aiResult.model,
+      usage: aiResult.usage,
+    });
+
+    return jsonOk({ ...aiResult.data, quota: quotaCheck.quota });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Gagal memproses struk di server.";
     return jsonError(message, 502);

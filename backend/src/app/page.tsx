@@ -39,9 +39,26 @@ export default function HomePage() {
           />
         </div>
 
-        <p style={{ marginTop: 24, fontSize: 13, color: "#64748B" }}>
-          Health endpoint: <code>/api/health</code>
-        </p>
+        <div style={{ marginTop: 24, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <span style={{ fontSize: 13, color: "#64748B" }}>
+            Health endpoint: <code>/api/health</code>
+          </span>
+          <a
+            href="/admin"
+            style={{
+              display: "inline-block",
+              padding: "9px 16px",
+              borderRadius: 12,
+              background: "#0284C7",
+              color: "#FFFFFF",
+              fontWeight: 700,
+              fontSize: 13,
+              textDecoration: "none",
+            }}
+          >
+            Buka Admin CMS →
+          </a>
+        </div>
       </div>
     </main>
   );

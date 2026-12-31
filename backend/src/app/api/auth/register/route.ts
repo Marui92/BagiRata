@@ -10,6 +10,7 @@ import {
 import { ensureSchema, getSql } from "@/lib/db";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/http";
 import { getUserQuota } from "@/lib/quota";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 export async function OPTIONS() {
   return corsPreflight();
@@ -17,6 +18,11 @@ export async function OPTIONS() {
 
 export async function POST(request: Request) {
   try {
+    const rl = await checkRateLimit(request, "register", 10, 900);
+    if (!rl.allowed) {
+      return jsonError("Terlalu banyak pendaftaran dari IP ini. Coba lagi nanti.", 429);
+    }
+
     const body = (await request.json()) as {
       name?: string;
       email?: string;

@@ -1,7 +1,7 @@
 import { callServerAiJson, getActiveServerAiInfo } from "@/lib/ai";
 import { requireAuthUser } from "@/lib/auth";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/http";
-import { consumeAiQuota } from "@/lib/quota";
+import { consumeAiQuota, recordAiTokenUsage } from "@/lib/quota";
 
 export const maxDuration = 60;
 
@@ -49,12 +49,20 @@ export async function POST(request: Request) {
       `Data peserta:\n${JSON.stringify(body.people)}`,
     ].join("\n");
 
-    const parsed = await callServerAiJson<Record<string, unknown>>({
+    const aiResult = await callServerAiJson<Record<string, unknown>>({
       prompt,
       temperature: 0.7,
     });
 
-    return jsonOk({ ...parsed, quota: quotaCheck.quota });
+    await recordAiTokenUsage({
+      userId: user.id,
+      endpoint: "narratives",
+      provider: aiResult.provider,
+      model: aiResult.model,
+      usage: aiResult.usage,
+    });
+
+    return jsonOk({ ...aiResult.data, quota: quotaCheck.quota });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Gagal membuat catatan WA di server.";
     return jsonError(message, 502);

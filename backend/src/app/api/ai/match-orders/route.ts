@@ -1,7 +1,7 @@
 import { callServerAiJson, getActiveServerAiInfo } from "@/lib/ai";
 import { requireAuthUser } from "@/lib/auth";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/http";
-import { consumeAiQuota } from "@/lib/quota";
+import { consumeAiQuota, recordAiTokenUsage } from "@/lib/quota";
 
 export const maxDuration = 60;
 
@@ -47,12 +47,20 @@ export async function POST(request: Request) {
       `booked_orders:\n${JSON.stringify(body.bookedOrders)}`,
     ].join("\n");
 
-    const parsed = await callServerAiJson<Record<string, unknown>>({
+    const aiResult = await callServerAiJson<Record<string, unknown>>({
       prompt,
       temperature: 0,
     });
 
-    return jsonOk({ ...parsed, quota: quotaCheck.quota });
+    await recordAiTokenUsage({
+      userId: user.id,
+      endpoint: "match-orders",
+      provider: aiResult.provider,
+      model: aiResult.model,
+      usage: aiResult.usage,
+    });
+
+    return jsonOk({ ...aiResult.data, quota: quotaCheck.quota });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Gagal mencocokkan pesanan di server.";
     return jsonError(message, 502);

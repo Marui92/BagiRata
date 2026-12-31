@@ -308,6 +308,10 @@ fun BagiRataApp(
             onOpenUpgrade = { viewModel.openUpgradeSheet(context) },
             onSyncNow = { viewModel.syncNow(context, silent = false) },
             onLogout = { viewModel.logout(context) },
+            onUpdateAccountProfile = { name, curPwd, newPwd, cb ->
+              viewModel.updateAccountProfile(context, name, curPwd, newPwd, cb)
+            },
+            onDeleteAccount = { cb -> viewModel.deleteAccount(context, cb) },
             onSaveServerSettings = { url, clientId -> viewModel.saveServerSettings(context, url, clientId) },
             onSetDefaultNarrativeMode = { mode -> viewModel.setDefaultNarrativeMode(context, mode) },
             modifier = contentModifier,
@@ -384,6 +388,7 @@ fun BagiRataApp(
             onLinkPersonContact = { id, name, phone -> viewModel.linkPersonContact(id, name, phone, context) },
             onEnsureNarratives = { force -> viewModel.ensureNarrativesGenerated(context, forceRegenerate = force) },
             onSelectNarrativeMode = { mode -> viewModel.setNarrativeMode(context, mode) },
+            onCreateSharedBill = { viewModel.createOrUpdateSharedBill(context) },
             onResetAll = { viewModel.resetAll(context) },
             modifier = contentModifier,
           )

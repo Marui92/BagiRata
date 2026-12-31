@@ -10,6 +10,8 @@ export interface UserRecord {
   plan: string;
   dailyAiLimit: number;
   planExpiresAt: string | null;
+  role: string;
+  isActive: boolean;
   createdAt: string;
 }
 
@@ -122,6 +124,8 @@ export function mapUserRow(row: Record<string, unknown>): UserRecord {
     plan: String(row.plan ?? "free"),
     dailyAiLimit: Number(row.daily_ai_limit ?? getDefaultDailyAiLimit()),
     planExpiresAt: row.plan_expires_at ? new Date(String(row.plan_expires_at)).toISOString() : null,
+    role: String(row.role ?? "user"),
+    isActive: row.is_active === undefined ? true : Boolean(row.is_active),
     createdAt: row.created_at ? new Date(String(row.created_at)).toISOString() : new Date().toISOString(),
   };
 }
@@ -137,13 +141,14 @@ export async function requireAuthUser(request: Request): Promise<UserRecord | nu
     await ensureSchema();
     const sql = getSql();
     const rows = await sql`
-      SELECT id, email, name, avatar_url, plan, daily_ai_limit, plan_expires_at, created_at
+      SELECT id, email, name, avatar_url, plan, daily_ai_limit, plan_expires_at, role, is_active, created_at
       FROM users
       WHERE id = ${userId}
       LIMIT 1
     `;
     if (rows.length === 0) return null;
     const user = mapUserRow(rows[0] as Record<string, unknown>);
+    if (!user.isActive) return null;
     if (user.plan === "pro" && user.planExpiresAt && Date.parse(user.planExpiresAt) <= Date.now()) {
       const defaultLimit = getDefaultDailyAiLimit();
       await sql`

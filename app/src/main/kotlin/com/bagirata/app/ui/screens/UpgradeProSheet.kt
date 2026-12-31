@@ -108,7 +108,7 @@ fun UpgradeProScreen(
       )
     }
 
-  val plans = if (!overview?.plans.isNullOrEmpty()) overview!!.plans else fallbackPlans
+  val plans = overview?.plans?.takeIf { it.isNotEmpty() } ?: fallbackPlans
   var selectedPlanCode by remember(plans) { mutableStateOf(plans.firstOrNull()?.code ?: "pro_monthly") }
   var voucherInput by remember { mutableStateOf("") }
 
@@ -214,9 +214,9 @@ fun UpgradeProScreen(
             Text(
               text =
                 if (isPro) {
-                  val exp = overview?.activeExpiresAt?.take(10) ?: user?.planExpiresAt?.take(10)
-                  if (exp != null) "Aktif hingga $exp • Kuota ${user?.dailyAiLimit ?: 300} request/hari."
-                  else "Akun Pro Anda aktif dengan ${user?.dailyAiLimit ?: 300} request AI/hari."
+                  val exp = overview?.activeExpiresAt?.take(10) ?: user.planExpiresAt?.take(10)
+                  if (exp != null) "Aktif hingga $exp • Kuota ${user.dailyAiLimit} request/hari."
+                  else "Akun Pro Anda aktif dengan ${user.dailyAiLimit} request AI/hari."
                 } else {
                   "Dapatkan 300–500 request AI/hari untuk Scan Struk, Rekam Audio, Auto-Mapping, dan Catatan WA tanpa perlu API Key."
                 },

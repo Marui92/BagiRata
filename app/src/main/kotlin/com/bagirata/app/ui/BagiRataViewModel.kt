@@ -129,6 +129,11 @@ data class BagiRataUiState(
   val isSubscriptionLoading: Boolean = false,
   val subscriptionMessage: String? = null,
   val subscriptionError: String? = null,
+  // Interactive Shared Web Bill link
+  val sharedBillUrl: String? = null,
+  val sharedBillCode: String? = null,
+  val isCreatingSharedBill: Boolean = false,
+  val sharedBillError: String? = null,
 ) {
   val isOnMainHub: Boolean
     get() = currentStep == SplitStep.SCAN
@@ -539,6 +544,168 @@ class BagiRataViewModel : ViewModel() {
     )
   }
 
+  // MARK: - Account Management (Edit Profile / Change Password / Delete Account)
+
+  fun updateAccountProfile(
+    context: Context,
+    name: String,
+    currentPassword: String?,
+    newPassword: String?,
+    onResult: (success: Boolean, message: String) -> Unit,
+  ) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) {
+      onResult(false, "Silakan login terlebih dulu.")
+      return
+    }
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .updateProfile(
+          baseUrl = session.effectiveBackendUrl,
+          token = session.token,
+          name = name,
+          currentPassword = currentPassword,
+          newPassword = newPassword,
+        )
+        .onSuccess { (updatedUser, msg) ->
+          AuthStore.saveLogin(context, session.token, updatedUser, session.quota)
+          _uiState.update { it.copy(authSession = AuthStore.loadSession(context)) }
+          onResult(true, msg)
+        }
+        .onFailure { err ->
+          onResult(false, err.localizedMessage ?: "Gagal memperbarui profil.")
+        }
+    }
+  }
+
+  fun deleteAccount(
+    context: Context,
+    onResult: (success: Boolean, message: String) -> Unit,
+  ) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) {
+      onResult(false, "Akun tidak ditemukan.")
+      return
+    }
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .deleteAccount(session.effectiveBackendUrl, session.token)
+        .onSuccess { msg ->
+          logout(context)
+          onResult(true, msg)
+        }
+        .onFailure { err ->
+          onResult(false, err.localizedMessage ?: "Gagal menghapus akun.")
+        }
+    }
+  }
+
+  // MARK: - Interactive Web Bill Share Link
+
+  fun createOrUpdateSharedBill(context: Context) {
+    val state = _uiState.value
+    val summaries = state.summaries
+    if (summaries.isEmpty()) return
+
+    _uiState.update { it.copy(isCreatingSharedBill = true, sharedBillError = null) }
+
+    viewModelScope.launch {
+      val session = AuthStore.loadSession(context)
+      val payload =
+        withContext(Dispatchers.IO) {
+          val peopleArr = org.json.JSONArray()
+          for (s in summaries) {
+            val itemsArr = org.json.JSONArray()
+            for (share in s.items) {
+              itemsArr.put(
+                org.json.JSONObject()
+                  .put("name", share.item.name)
+                  .put("quantity", share.item.quantity)
+                  .put("splitCount", share.splitCount)
+                  .put("amount", share.shareAmount)
+              )
+            }
+            val narrative =
+              if (state.narrativeMode != WhatsAppNarrativeMode.OFF) state.personNarratives[s.person.id]?.text
+              else null
+            peopleArr.put(
+              org.json.JSONObject()
+                .put("id", s.person.id)
+                .put("name", s.person.name)
+                .put("isPaid", s.person.isPaid)
+                .put("subtotal", s.subtotal)
+                .put("taxShare", s.taxShare)
+                .put("serviceShare", s.serviceShare)
+                .put("discountShare", s.discountShare)
+                .put("grandTotal", s.grandTotal)
+                .put("items", itemsArr)
+                .apply {
+                  if (!narrative.isNullOrBlank()) put("narrative", narrative)
+                }
+            )
+          }
+
+          val accArr = org.json.JSONArray()
+          if (state.paymentProfile.includeInWhatsApp) {
+            for (acc in state.paymentProfile.activeAccounts) {
+              accArr.put(
+                org.json.JSONObject()
+                  .put("provider", acc.provider)
+                  .put("accountNumber", acc.accountNumber)
+                  .put("accountHolder", acc.accountHolder)
+              )
+            }
+          }
+
+          val qrisBase64 =
+            if (state.paymentProfile.includeInWhatsApp) {
+              CloudSyncHelper.encodeQrisToBase64(state.paymentProfile.qrisImagePath)
+            } else {
+              null
+            }
+
+          org.json.JSONObject()
+            .put("grandTotal", state.billGrandTotal)
+            .put("subtotal", state.itemsSubtotal)
+            .put("taxAmount", state.extras.taxAmount)
+            .put("serviceAmount", state.extras.serviceAmount)
+            .put("discountAmount", state.extras.discountAmount)
+            .put("people", peopleArr)
+            .put("paymentAccounts", accArr)
+            .apply {
+              if (!qrisBase64.isNullOrBlank()) put("qrisBase64", qrisBase64)
+            }
+        }
+
+      BagiRataBackendClient
+        .createSharedBill(
+          baseUrl = session.effectiveBackendUrl,
+          token = if (session.isLoggedIn) session.token else null,
+          existingCode = state.sharedBillCode,
+          billTitle = state.billTitle,
+          payload = payload,
+        )
+        .onSuccess { res ->
+          _uiState.update {
+            it.copy(
+              isCreatingSharedBill = false,
+              sharedBillCode = res.code,
+              sharedBillUrl = res.url,
+              sharedBillError = null,
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isCreatingSharedBill = false,
+              sharedBillError = err.localizedMessage ?: "Gagal membuat link tagihan web.",
+            )
+          }
+        }
+    }
+  }
+
   private fun refreshSessionAndSync(context: Context) {
     val session = AuthStore.loadSession(context)
     if (!session.isLoggedIn) return
@@ -570,6 +737,7 @@ class BagiRataViewModel : ViewModel() {
 
     viewModelScope.launch {
       val state = _uiState.value
+      val localQrisBase64 = withContext(Dispatchers.IO) { CloudSyncHelper.encodeQrisToBase64(state.paymentProfile.qrisImagePath) }
       val localData =
         CloudSyncData(
           transactionHistory = state.transactionHistory,
@@ -577,6 +745,7 @@ class BagiRataViewModel : ViewModel() {
           friendCircles = state.friendCircles,
           tripSession = state.tripSession,
           defaultNarrativeMode = state.defaultNarrativeMode,
+          qrisBase64 = localQrisBase64,
         )
 
       val pullResult = BagiRataBackendClient.pullSync(session.effectiveBackendUrl, session.token)
@@ -591,13 +760,25 @@ class BagiRataViewModel : ViewModel() {
       }
 
       val remotePayload = pullResult.getOrNull()?.payload
-      val merged =
+      val rawMerged =
         if (remotePayload != null) {
           val remoteData = CloudSyncHelper.fromJson(remotePayload, localData.paymentProfile.qrisImagePath)
           CloudSyncHelper.merge(localData, remoteData)
         } else {
           localData
         }
+
+      // Restore QRIS image locally if missing on this device but present in cloud backup
+      val restoredQrisPath =
+        if (rawMerged.paymentProfile.qrisImagePath.isNullOrBlank() && !rawMerged.qrisBase64.isNullOrBlank()) {
+          withContext(Dispatchers.IO) { CloudSyncHelper.restoreQrisFromBase64(context, rawMerged.qrisBase64) }
+        } else {
+          rawMerged.paymentProfile.qrisImagePath
+        }
+      val merged =
+        rawMerged.copy(
+          paymentProfile = rawMerged.paymentProfile.copy(qrisImagePath = restoredQrisPath)
+        )
 
       // Persist merged result locally
       TransactionHistoryStore.saveAll(context, merged.transactionHistory)
@@ -650,15 +831,17 @@ class BagiRataViewModel : ViewModel() {
     val session = AuthStore.loadSession(context)
     if (!session.isLoggedIn) return
     val state = _uiState.value
-    val snapshot =
-      CloudSyncData(
-        transactionHistory = state.transactionHistory,
-        paymentProfile = state.paymentProfile,
-        friendCircles = state.friendCircles,
-        tripSession = state.tripSession,
-        defaultNarrativeMode = state.defaultNarrativeMode,
-      )
     viewModelScope.launch {
+      val qrisBase64 = withContext(Dispatchers.IO) { CloudSyncHelper.encodeQrisToBase64(state.paymentProfile.qrisImagePath) }
+      val snapshot =
+        CloudSyncData(
+          transactionHistory = state.transactionHistory,
+          paymentProfile = state.paymentProfile,
+          friendCircles = state.friendCircles,
+          tripSession = state.tripSession,
+          defaultNarrativeMode = state.defaultNarrativeMode,
+          qrisBase64 = qrisBase64,
+        )
       BagiRataBackendClient
         .pushSync(session.effectiveBackendUrl, session.token, CloudSyncHelper.toJson(snapshot))
         .onSuccess { updatedAt ->
@@ -801,6 +984,7 @@ class BagiRataViewModel : ViewModel() {
         val updated = _uiState.value.paymentProfile.copy(qrisImagePath = savedPath)
         UserFeatureStore.savePaymentProfile(context, updated)
         _uiState.update { it.copy(paymentProfile = updated) }
+        pushSyncInBackground(context)
       }
     }
   }
@@ -812,6 +996,7 @@ class BagiRataViewModel : ViewModel() {
     val updated = _uiState.value.paymentProfile.copy(qrisImagePath = null)
     UserFeatureStore.savePaymentProfile(context, updated)
     _uiState.update { it.copy(paymentProfile = updated) }
+    pushSyncInBackground(context)
   }
 
   fun getShareableQrisUri(context: Context): Uri? {

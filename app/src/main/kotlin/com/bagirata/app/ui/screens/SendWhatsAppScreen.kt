@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Refresh
@@ -93,6 +94,7 @@ fun SendWhatsAppScreen(
   onLinkPersonContact: (personId: String, name: String?, phone: String) -> Unit,
   onEnsureNarratives: (forceRegenerate: Boolean) -> Unit,
   onSelectNarrativeMode: (WhatsAppNarrativeMode) -> Unit,
+  onCreateSharedBill: () -> Unit,
   onResetAll: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -208,6 +210,105 @@ fun SendWhatsAppScreen(
         }
       }
 
+      // Interactive Web Bill Share Link card
+      item {
+        Card(
+          colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+          elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+          shape = RoundedCornerShape(18.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Icon(Icons.Default.Link, contentDescription = null, tint = BagiRataColors.EmeraldPrimary, modifier = Modifier.size(18.dp))
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Link Web Tagihan Interaktif",
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = BagiRataColors.TextPrimary,
+                )
+                Text(
+                  text = "Teman bisa buka rincian, salin rekening/QRIS & tandai lunas langsung di browser",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = BagiRataColors.TextMuted,
+                )
+              }
+            }
+
+            if (!uiState.sharedBillError.isNullOrBlank()) {
+              Text(
+                text = uiState.sharedBillError,
+                style = MaterialTheme.typography.labelSmall,
+                color = BagiRataColors.ErrorSoft,
+              )
+            }
+
+            if (!uiState.sharedBillUrl.isNullOrBlank()) {
+              Row(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(BagiRataColors.EmeraldDeep.copy(alpha = 0.65f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Text(
+                  text = uiState.sharedBillUrl,
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = BagiRataColors.EmeraldPrimary,
+                  modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                  onClick = {
+                    copyToClipboard(context, uiState.sharedBillUrl)
+                    Toast.makeText(context, "Link tagihan disalin", Toast.LENGTH_SHORT).show()
+                  },
+                  modifier = Modifier.size(30.dp),
+                ) {
+                  Icon(Icons.Default.ContentCopy, contentDescription = "Salin Link", tint = BagiRataColors.EmeraldPrimary, modifier = Modifier.size(16.dp))
+                }
+                IconButton(
+                  onClick = {
+                    WhatsAppSender.shareSummary(
+                      context,
+                      "Cek rincian patungan ${uiState.billTitle} di sini:\n${uiState.sharedBillUrl}",
+                    )
+                  },
+                  modifier = Modifier.size(30.dp),
+                ) {
+                  Icon(Icons.Default.Share, contentDescription = "Bagikan Link", tint = BagiRataColors.EmeraldPrimary, modifier = Modifier.size(16.dp))
+                }
+              }
+            }
+
+            Button(
+              onClick = onCreateSharedBill,
+              enabled = !uiState.isCreatingSharedBill,
+              shape = RoundedCornerShape(12.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              if (uiState.isCreatingSharedBill) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Membuat Link Web...", fontWeight = FontWeight.Bold)
+              } else {
+                Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = if (uiState.sharedBillUrl.isNullOrBlank()) "Buat Link Web Tagihan" else "Perbarui Link Web Tagihan",
+                  fontWeight = FontWeight.Bold,
+                )
+              }
+            }
+          }
+        }
+      }
+
       // Personalized narrative mode selector (auto-active in RANDOM mode by default)
       item {
         Card(
@@ -277,13 +378,19 @@ fun SendWhatsAppScreen(
         val personNarrative =
           if (uiState.narrativeMode != WhatsAppNarrativeMode.OFF) uiState.personNarratives[summary.person.id]
           else null
-        val message =
+        val baseMessage =
           BillCalculator.buildWhatsAppMessage(
             summary = summary,
             billTitle = uiState.billTitle,
             narrative = personNarrative?.text,
             paymentProfile = uiState.paymentProfile,
           )
+        val message =
+          if (!uiState.sharedBillUrl.isNullOrBlank()) {
+            "$baseMessage\n\n🔗 Cek rincian & konfirmasi bayar:\n${uiState.sharedBillUrl}"
+          } else {
+            baseMessage
+          }
         val sentTimeLabel = summary.person.sentAtEpochMs?.let(::formatTimeHm)
 
         Card(

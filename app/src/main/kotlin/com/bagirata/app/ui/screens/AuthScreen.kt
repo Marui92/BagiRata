@@ -32,12 +32,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -213,7 +213,7 @@ fun AuthScreen(
           bgColor = Color(0xFFFFF1E6),
         )
         FeatureMiniPill(
-          icon = Icons.Default.ReceiptLong,
+          icon = Icons.AutoMirrored.Filled.ReceiptLong,
           label = "Scan Instan",
           tint = BagiRataColors.SuccessGreen,
           bgColor = Color(0xFFDCFCE7),

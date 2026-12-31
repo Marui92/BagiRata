@@ -4,6 +4,19 @@ export interface ServerAiInfo {
   model: string;
 }
 
+export interface AiTokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
+export interface AiJsonResult<T> {
+  data: T;
+  usage: AiTokenUsage;
+  provider: "openrouter" | "gemini";
+  model: string;
+}
+
 const DEFAULT_OPENROUTER_MODEL = "google/gemini-2.5-flash-lite";
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite";
 
@@ -52,26 +65,33 @@ export interface AiCompletionRequest {
 
 export async function callServerAiJson<T = Record<string, unknown>>(
   req: AiCompletionRequest
-): Promise<T> {
+): Promise<AiJsonResult<T>> {
   const info = getActiveServerAiInfo();
-  if (!info.ready) {
+  if (!info.ready || info.provider === "none") {
     throw new Error("AI server belum dikonfigurasi (set OPENROUTER_API_KEY atau GEMINI_API_KEY di Vercel).");
   }
 
-  const rawJsonText =
+  const rawResult =
     info.provider === "openrouter"
       ? await callOpenRouter(req, process.env.OPENROUTER_API_KEY!.trim(), info.model)
       : await callGemini(req, process.env.GEMINI_API_KEY!.trim(), info.model);
 
-  const cleaned = stripJsonCodeFence(rawJsonText);
-  return JSON.parse(cleaned) as T;
+  const cleaned = stripJsonCodeFence(rawResult.text);
+  const parsed = JSON.parse(cleaned) as T;
+
+  return {
+    data: parsed,
+    usage: rawResult.usage,
+    provider: info.provider,
+    model: info.model,
+  };
 }
 
 async function callOpenRouter(
   req: AiCompletionRequest,
   apiKey: string,
   model: string
-): Promise<string> {
+): Promise<{ text: string; usage: AiTokenUsage }> {
   const contentParts: Array<Record<string, unknown>> = [
     { type: "text", text: req.prompt },
   ];
@@ -139,20 +159,39 @@ async function callOpenRouter(
 
   const data = JSON.parse(attempt.text) as {
     choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
+    usage?: {
+      prompt_tokens?: number;
+      completion_tokens?: number;
+      total_tokens?: number;
+    };
   };
+  const promptTokens = Math.max(0, Number(data.usage?.prompt_tokens ?? 0));
+  const completionTokens = Math.max(0, Number(data.usage?.completion_tokens ?? 0));
+  const totalTokens = Math.max(
+    promptTokens + completionTokens,
+    Number(data.usage?.total_tokens ?? 0)
+  );
+
   const content = data.choices?.[0]?.message?.content;
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content.map((part) => part.text ?? "").join("");
-  }
-  throw new Error("Respons OpenRouter kosong.");
+  const text =
+    typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content.map((part) => part.text ?? "").join("")
+        : "";
+  if (!text) throw new Error("Respons OpenRouter kosong.");
+
+  return {
+    text,
+    usage: { promptTokens, completionTokens, totalTokens },
+  };
 }
 
 async function callGemini(
   req: AiCompletionRequest,
   apiKey: string,
   model: string
-): Promise<string> {
+): Promise<{ text: string; usage: AiTokenUsage }> {
   const parts: Array<Record<string, unknown>> = [{ text: req.prompt }];
 
   if (req.imageBase64) {
@@ -211,8 +250,24 @@ async function callGemini(
 
   const data = JSON.parse(text) as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    usageMetadata?: {
+      promptTokenCount?: number;
+      candidatesTokenCount?: number;
+      totalTokenCount?: number;
+    };
   };
   const out = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!out) throw new Error("Respons Gemini kosong.");
-  return out;
+
+  const promptTokens = Math.max(0, Number(data.usageMetadata?.promptTokenCount ?? 0));
+  const completionTokens = Math.max(0, Number(data.usageMetadata?.candidatesTokenCount ?? 0));
+  const totalTokens = Math.max(
+    promptTokens + completionTokens,
+    Number(data.usageMetadata?.totalTokenCount ?? 0)
+  );
+
+  return {
+    text: out,
+    usage: { promptTokens, completionTokens, totalTokens },
+  };
 }

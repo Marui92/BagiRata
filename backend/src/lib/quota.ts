@@ -1,6 +1,7 @@
+import crypto from "node:crypto";
 import { ensureSchema, getSql } from "./db";
 import type { UserRecord } from "./auth";
-import { getActiveServerAiInfo } from "./ai";
+import { getActiveServerAiInfo, type AiTokenUsage } from "./ai";
 
 export interface QuotaSnapshot {
   used: number;
@@ -89,4 +90,48 @@ export async function consumeAiQuota(
       model: aiInfo.model,
     },
   };
+}
+
+/**
+ * Persists detailed per-call token usage into `ai_usage_logs` and increments daily totals
+ * in `ai_usage_daily` for the Admin CMS analytics dashboard.
+ */
+export async function recordAiTokenUsage(params: {
+  userId: string;
+  endpoint: string;
+  provider: string;
+  model: string;
+  usage: AiTokenUsage;
+}): Promise<void> {
+  try {
+    await ensureSchema();
+    const sql = getSql();
+    const usageDate = getWibDateString();
+    const logId = crypto.randomUUID();
+    const promptTokens = Math.max(0, Math.round(params.usage.promptTokens));
+    const completionTokens = Math.max(0, Math.round(params.usage.completionTokens));
+    const totalTokens = Math.max(promptTokens + completionTokens, Math.round(params.usage.totalTokens));
+
+    await sql`
+      UPDATE ai_usage_daily
+      SET
+        prompt_tokens = prompt_tokens + ${promptTokens},
+        completion_tokens = completion_tokens + ${completionTokens},
+        total_tokens = total_tokens + ${totalTokens},
+        updated_at = NOW()
+      WHERE user_id = ${params.userId} AND usage_date = ${usageDate}
+    `;
+
+    await sql`
+      INSERT INTO ai_usage_logs (
+        id, user_id, endpoint, provider, model, prompt_tokens, completion_tokens, total_tokens, usage_date
+      )
+      VALUES (
+        ${logId}, ${params.userId}, ${params.endpoint}, ${params.provider}, ${params.model},
+        ${promptTokens}, ${completionTokens}, ${totalTokens}, ${usageDate}
+      )
+    `;
+  } catch {
+    // Non-fatal: never break user AI response if telemetry logging hiccups
+  }
 }

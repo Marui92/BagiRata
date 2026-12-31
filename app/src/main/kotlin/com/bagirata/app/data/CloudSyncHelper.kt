@@ -1,5 +1,9 @@
 package com.bagirata.app.data
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import com.bagirata.app.model.FriendCircle
 import com.bagirata.app.model.FriendCircleMember
 import com.bagirata.app.model.PaymentAccount
@@ -9,6 +13,8 @@ import com.bagirata.app.model.TransactionRecord
 import com.bagirata.app.model.TripExpense
 import com.bagirata.app.model.TripSession
 import com.bagirata.app.model.WhatsAppNarrativeMode
+import java.io.ByteArrayOutputStream
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -18,6 +24,7 @@ data class CloudSyncData(
   val friendCircles: List<FriendCircle>,
   val tripSession: TripSession,
   val defaultNarrativeMode: WhatsAppNarrativeMode,
+  val qrisBase64: String? = null,
 )
 
 /**
@@ -49,6 +56,11 @@ object CloudSyncHelper {
       JSONObject()
         .put("accounts", accountsArr)
         .put("includeInWhatsApp", data.paymentProfile.includeInWhatsApp)
+        .apply {
+          if (!data.qrisBase64.isNullOrBlank()) {
+            put("qrisBase64", data.qrisBase64)
+          }
+        }
     )
 
     // Friend circles
@@ -131,6 +143,7 @@ object CloudSyncHelper {
         )
       )
     }
+    val remoteQrisBase64 = ppObj?.optString("qrisBase64", "")?.takeIf { it.isNotBlank() && it != "null" }
     val paymentProfile =
       PaymentProfile(
         accounts = accounts,
@@ -213,6 +226,7 @@ object CloudSyncHelper {
       friendCircles = circles,
       tripSession = tripSession,
       defaultNarrativeMode = mode,
+      qrisBase64 = remoteQrisBase64,
     )
   }
 
@@ -268,6 +282,45 @@ object CloudSyncHelper {
       friendCircles = circleById.values.toList(),
       tripSession = mergedTrip,
       defaultNarrativeMode = local.defaultNarrativeMode,
+      qrisBase64 = local.qrisBase64 ?: remote.qrisBase64,
     )
+  }
+
+  fun encodeQrisToBase64(qrisPath: String?): String? {
+    if (qrisPath.isNullOrBlank()) return null
+    val file = File(qrisPath)
+    if (!file.exists()) return null
+    return runCatching {
+      val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+      val maxDim = 560
+      val scaled =
+        if (bitmap.width > maxDim || bitmap.height > maxDim) {
+          val scale = maxDim.toFloat() / maxOf(bitmap.width, bitmap.height)
+          Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * scale).toInt().coerceAtLeast(1),
+            (bitmap.height * scale).toInt().coerceAtLeast(1),
+            true,
+          ).also { if (it !== bitmap) bitmap.recycle() }
+        } else {
+          bitmap
+        }
+      val baos = ByteArrayOutputStream()
+      scaled.compress(Bitmap.CompressFormat.JPEG, 76, baos)
+      scaled.recycle()
+      Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+    }.getOrNull()
+  }
+
+  fun restoreQrisFromBase64(context: Context, base64: String?): String? {
+    if (base64.isNullOrBlank()) return null
+    return runCatching {
+      val bytes = Base64.decode(base64, Base64.DEFAULT)
+      if (bytes.isEmpty()) return null
+      val qrisDir = File(context.filesDir, "qris").apply { mkdirs() }
+      val target = File(qrisDir, "my_qris.jpg")
+      target.writeBytes(bytes)
+      target.absolutePath
+    }.getOrNull()
   }
 }
