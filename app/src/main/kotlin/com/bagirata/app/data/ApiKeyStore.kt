@@ -51,26 +51,50 @@ data class AiConfig(
 object ApiKeyStore {
   private const val PREFS_NAME = "bagirata_prefs"
   private const val KEY_AI_PROVIDER = "ai_provider"
+  private const val KEY_EXPLICIT_BYOK = "ai_explicit_byok_v2"
   private const val KEY_GEMINI_API = "gemini_api_key"
   private const val KEY_OPENROUTER_API = "openrouter_api_key"
   private const val KEY_OPENROUTER_MODEL = "openrouter_model"
 
+  fun isExplicitByok(context: Context): Boolean {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return prefs.getBoolean(KEY_EXPLICIT_BYOK, false)
+  }
+
   fun getAiProvider(context: Context): AiProvider {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val session = AuthStore.loadSession(context)
+    // Logged-in users default to BagiRata Cloud AI (server quota & token analytics)
+    // unless they explicitly opted into BYOK in Opsi Lanjutan.
+    if (session.isLoggedIn && !isExplicitByok(context)) {
+      return AiProvider.CLOUD
+    }
     val raw = prefs.getString(KEY_AI_PROVIDER, null)
     if (raw != null) {
       val parsed = runCatching { AiProvider.valueOf(raw) }.getOrNull()
-      if (parsed != null) return parsed
+      if (parsed != null) {
+        if (parsed == AiProvider.CLOUD && !session.isLoggedIn) {
+          return if (getOpenRouterApiKey(context).isNotBlank()) AiProvider.OPENROUTER else AiProvider.GEMINI
+        }
+        return parsed
+      }
     }
-    // If logged in and no BYOK key was explicitly saved yet, default to Cloud AI
-    val session = AuthStore.loadSession(context)
-    val hasByok = getGeminiApiKey(context).isNotBlank() || getOpenRouterApiKey(context).isNotBlank()
-    return if (session.isLoggedIn && !hasByok) AiProvider.CLOUD else AiProvider.GEMINI
+    return if (session.isLoggedIn) AiProvider.CLOUD else AiProvider.GEMINI
   }
 
-  fun setAiProvider(context: Context, provider: AiProvider) {
+  fun setAiProvider(context: Context, provider: AiProvider, explicitByok: Boolean? = null) {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    prefs.edit().putString(KEY_AI_PROVIDER, provider.name).apply()
+    val editor = prefs.edit().putString(KEY_AI_PROVIDER, provider.name)
+    if (explicitByok != null) {
+      editor.putBoolean(KEY_EXPLICIT_BYOK, explicitByok)
+    } else if (provider == AiProvider.CLOUD) {
+      editor.putBoolean(KEY_EXPLICIT_BYOK, false)
+    }
+    editor.apply()
+  }
+
+  fun switchToCloudAi(context: Context) {
+    setAiProvider(context, AiProvider.CLOUD, explicitByok = false)
   }
 
   fun getGeminiApiKey(context: Context): String {
@@ -125,6 +149,7 @@ object ApiKeyStore {
     prefs
       .edit()
       .putString(KEY_AI_PROVIDER, config.provider.name)
+      .putBoolean(KEY_EXPLICIT_BYOK, config.provider != AiProvider.CLOUD)
       .putString(KEY_GEMINI_API, config.geminiApiKey.trim())
       .putString(KEY_OPENROUTER_API, config.openRouterApiKey.trim())
       .putString(KEY_OPENROUTER_MODEL, config.effectiveOpenRouterModel)

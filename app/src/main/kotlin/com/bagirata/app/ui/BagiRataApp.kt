@@ -304,6 +304,7 @@ fun BagiRataApp(
             onGetShareableQrisUri = { viewModel.getShareableQrisUri(context) },
             aiConfig = uiState.aiConfig,
             onSaveAiConfig = { newConfig -> viewModel.saveAiConfig(context, newConfig) },
+            onSwitchToCloudAi = { viewModel.switchToCloudAi(context) },
             onOpenAuth = { viewModel.openAuthScreen() },
             onOpenUpgrade = { viewModel.openUpgradeSheet(context) },
             onSyncNow = { viewModel.syncNow(context, silent = false) },

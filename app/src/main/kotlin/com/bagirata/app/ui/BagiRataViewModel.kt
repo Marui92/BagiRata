@@ -290,11 +290,8 @@ class BagiRataViewModel : ViewModel() {
 
   private fun completeLogin(context: Context, response: AuthResponse) {
     AuthStore.saveLogin(context, response.token, response.user, response.quota)
-    // Auto-select Cloud AI if user has not manually configured a personal Gemini/OpenRouter key
-    val currentAi = ApiKeyStore.getAiConfig(context)
-    if (currentAi.geminiApiKey.isBlank() && currentAi.openRouterApiKey.isBlank()) {
-      ApiKeyStore.setAiProvider(context, AiProvider.CLOUD)
-    }
+    // Always default logged-in sessions to BagiRata Cloud AI so Free/Pro quota & server analytics work immediately
+    ApiKeyStore.switchToCloudAi(context)
     val updatedSession = AuthStore.loadSession(context)
     val updatedAiConfig = ApiKeyStore.getAiConfig(context)
     _uiState.update {
@@ -307,6 +304,11 @@ class BagiRataViewModel : ViewModel() {
       )
     }
     syncNow(context, silent = true)
+  }
+
+  fun switchToCloudAi(context: Context) {
+    ApiKeyStore.switchToCloudAi(context)
+    _uiState.update { it.copy(aiConfig = ApiKeyStore.getAiConfig(context)) }
   }
 
   fun logout(context: Context) {

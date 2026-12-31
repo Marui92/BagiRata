@@ -131,7 +131,8 @@ export async function recordAiTokenUsage(params: {
         ${promptTokens}, ${completionTokens}, ${totalTokens}, ${usageDate}
       )
     `;
-  } catch {
-    // Non-fatal: never break user AI response if telemetry logging hiccups
+  } catch (err) {
+    // Non-fatal: never break user AI response if telemetry logging hiccups, but log for observability
+    console.error("[recordAiTokenUsage] failed:", err);
   }
 }

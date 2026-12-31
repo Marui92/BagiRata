@@ -120,6 +120,7 @@ async function callOpenRouter(
     const body: Record<string, unknown> = {
       model,
       temperature: req.temperature ?? 0,
+      usage: { include: true },
       messages: [{ role: "user", content: messageContent }],
     };
     if (withJsonFormat) {
@@ -165,12 +166,6 @@ async function callOpenRouter(
       total_tokens?: number;
     };
   };
-  const promptTokens = Math.max(0, Number(data.usage?.prompt_tokens ?? 0));
-  const completionTokens = Math.max(0, Number(data.usage?.completion_tokens ?? 0));
-  const totalTokens = Math.max(
-    promptTokens + completionTokens,
-    Number(data.usage?.total_tokens ?? 0)
-  );
 
   const content = data.choices?.[0]?.message?.content;
   const text =
@@ -180,6 +175,19 @@ async function callOpenRouter(
         ? content.map((part) => part.text ?? "").join("")
         : "";
   if (!text) throw new Error("Respons OpenRouter kosong.");
+
+  let promptTokens = Math.max(0, Number(data.usage?.prompt_tokens ?? 0));
+  let completionTokens = Math.max(0, Number(data.usage?.completion_tokens ?? 0));
+  let totalTokens = Math.max(
+    promptTokens + completionTokens,
+    Number(data.usage?.total_tokens ?? 0)
+  );
+  if (totalTokens === 0) {
+    // Fallback estimate only when an upstream provider omits the usage block
+    promptTokens = Math.max(1, Math.ceil(req.prompt.length / 4));
+    completionTokens = Math.max(1, Math.ceil(text.length / 4));
+    totalTokens = promptTokens + completionTokens;
+  }
 
   return {
     text,

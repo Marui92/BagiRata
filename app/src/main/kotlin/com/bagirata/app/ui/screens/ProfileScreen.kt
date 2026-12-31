@@ -96,6 +96,7 @@ fun ProfileScreen(
   onGetShareableQrisUri: () -> Uri?,
   aiConfig: AiConfig,
   onSaveAiConfig: (AiConfig) -> Unit,
+  onSwitchToCloudAi: () -> Unit,
   onOpenAuth: () -> Unit,
   onOpenUpgrade: () -> Unit,
   onSyncNow: () -> Unit,
@@ -524,6 +525,37 @@ fun ProfileScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = BagiRataColors.TextMuted,
               )
+            }
+          }
+
+          if (uiState.authSession.isLoggedIn && aiConfig.provider != AiProvider.CLOUD) {
+            Column(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(BagiRataColors.EmeraldDeep.copy(alpha = 0.7f))
+                  .padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                text = "Saat ini Anda memakai API Key pribadi (${aiConfig.activeProviderLabel}). Beralih ke BagiRata Cloud AI agar memakai kuota akun Anda tanpa membebani kuota pribadi.",
+                style = MaterialTheme.typography.bodySmall,
+                color = BagiRataColors.TextPrimary,
+              )
+              Button(
+                onClick = {
+                  onSwitchToCloudAi()
+                  Toast.makeText(context, "Beralih ke BagiRata Cloud AI", Toast.LENGTH_SHORT).show()
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Aktifkan BagiRata Cloud AI", fontWeight = FontWeight.Bold)
+              }
             }
           }
 
