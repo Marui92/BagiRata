@@ -19,6 +19,8 @@ import com.bagirata.app.data.CloudAiQuota
 import com.bagirata.app.data.CloudSyncData
 import com.bagirata.app.data.CloudSyncHelper
 import com.bagirata.app.data.OrderBookStore
+import com.bagirata.app.data.QuotaExceededException
+import com.bagirata.app.data.SubscriptionOverview
 import com.bagirata.app.data.TransactionHistoryStore
 import com.bagirata.app.data.UserFeatureStore
 import com.bagirata.app.domain.BillCalculator
@@ -120,6 +122,13 @@ data class BagiRataUiState(
   val authError: String? = null,
   val isSyncing: Boolean = false,
   val syncMessage: String? = null,
+  // Subscription & Pro Paywall
+  val showUpgradeSheet: Boolean = false,
+  val upgradeTriggerReason: String? = null,
+  val subscriptionOverview: SubscriptionOverview? = null,
+  val isSubscriptionLoading: Boolean = false,
+  val subscriptionMessage: String? = null,
+  val subscriptionError: String? = null,
 ) {
   val isOnMainHub: Boolean
     get() = currentStep == SplitStep.SCAN
@@ -336,6 +345,198 @@ class BagiRataViewModel : ViewModel() {
   private fun updateCloudQuota(context: Context, quota: CloudAiQuota) {
     AuthStore.saveQuota(context, quota)
     _uiState.update { it.copy(authSession = it.authSession.copy(quota = quota)) }
+  }
+
+  // MARK: - Subscription & BagiRata Pro Upgrade
+
+  fun openUpgradeSheet(context: Context, triggerReason: String? = null) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) {
+      openAuthScreen()
+      return
+    }
+    _uiState.update {
+      it.copy(
+        showUpgradeSheet = true,
+        upgradeTriggerReason = triggerReason,
+        subscriptionMessage = null,
+        subscriptionError = null,
+      )
+    }
+    refreshSubscriptionOverview(context)
+  }
+
+  fun dismissUpgradeSheet() {
+    _uiState.update {
+      it.copy(
+        showUpgradeSheet = false,
+        upgradeTriggerReason = null,
+        subscriptionMessage = null,
+        subscriptionError = null,
+      )
+    }
+  }
+
+  fun openAdvancedByokFromUpgrade() {
+    _uiState.update {
+      it.copy(
+        showUpgradeSheet = false,
+        selectedTab = MainTab.PROFILE,
+        currentStep = SplitStep.SCAN,
+      )
+    }
+  }
+
+  fun refreshSubscriptionOverview(context: Context) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) return
+    _uiState.update { it.copy(isSubscriptionLoading = true) }
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .fetchSubscription(session.effectiveBackendUrl, session.token)
+        .onSuccess { overview ->
+          AuthStore.saveLogin(context, session.token, overview.user, overview.quota)
+          _uiState.update {
+            it.copy(
+              isSubscriptionLoading = false,
+              subscriptionOverview = overview,
+              authSession = AuthStore.loadSession(context),
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSubscriptionLoading = false,
+              subscriptionError = err.localizedMessage ?: "Gagal memuat info langganan.",
+            )
+          }
+        }
+    }
+  }
+
+  fun claimProTrial(context: Context) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) return
+    _uiState.update { it.copy(isSubscriptionLoading = true, subscriptionMessage = null, subscriptionError = null) }
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .claimProTrial(session.effectiveBackendUrl, session.token)
+        .onSuccess { res ->
+          AuthStore.saveLogin(context, session.token, res.overview.user, res.overview.quota)
+          _uiState.update {
+            it.copy(
+              isSubscriptionLoading = false,
+              subscriptionOverview = res.overview,
+              authSession = AuthStore.loadSession(context),
+              upgradeTriggerReason = null,
+              subscriptionMessage = res.message,
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSubscriptionLoading = false,
+              subscriptionError = err.localizedMessage ?: "Gagal mengaktifkan uji coba Pro.",
+            )
+          }
+        }
+    }
+  }
+
+  fun redeemProVoucher(context: Context, voucherCode: String) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) return
+    _uiState.update { it.copy(isSubscriptionLoading = true, subscriptionMessage = null, subscriptionError = null) }
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .redeemProVoucher(session.effectiveBackendUrl, session.token, voucherCode)
+        .onSuccess { res ->
+          AuthStore.saveLogin(context, session.token, res.overview.user, res.overview.quota)
+          _uiState.update {
+            it.copy(
+              isSubscriptionLoading = false,
+              subscriptionOverview = res.overview,
+              authSession = AuthStore.loadSession(context),
+              upgradeTriggerReason = null,
+              subscriptionMessage = res.message,
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSubscriptionLoading = false,
+              subscriptionError = err.localizedMessage ?: "Voucher tidak valid.",
+            )
+          }
+        }
+    }
+  }
+
+  fun requestProUpgrade(context: Context, planCode: String) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) return
+    _uiState.update { it.copy(isSubscriptionLoading = true, subscriptionMessage = null, subscriptionError = null) }
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .requestProUpgrade(session.effectiveBackendUrl, session.token, planCode)
+        .onSuccess { res ->
+          _uiState.update {
+            it.copy(
+              isSubscriptionLoading = false,
+              subscriptionOverview = res.overview,
+              subscriptionMessage = res.message,
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSubscriptionLoading = false,
+              subscriptionError = err.localizedMessage ?: "Gagal mengajukan upgrade.",
+            )
+          }
+        }
+    }
+  }
+
+  fun cancelProSubscription(context: Context) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) return
+    _uiState.update { it.copy(isSubscriptionLoading = true, subscriptionMessage = null, subscriptionError = null) }
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .cancelProSubscription(session.effectiveBackendUrl, session.token)
+        .onSuccess { res ->
+          AuthStore.saveLogin(context, session.token, res.overview.user, res.overview.quota)
+          _uiState.update {
+            it.copy(
+              isSubscriptionLoading = false,
+              subscriptionOverview = res.overview,
+              authSession = AuthStore.loadSession(context),
+              subscriptionMessage = res.message,
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSubscriptionLoading = false,
+              subscriptionError = err.localizedMessage ?: "Gagal membatalkan langganan.",
+            )
+          }
+        }
+    }
+  }
+
+  private fun handleQuotaExceeded(context: Context, err: QuotaExceededException) {
+    err.quota?.let { updateCloudQuota(context, it) }
+    openUpgradeSheet(
+      context = context,
+      triggerReason = err.message ?: "Kuota AI harian Anda sudah habis. Upgrade ke BagiRata Pro untuk lanjut tanpa batas!",
+    )
   }
 
   private fun refreshSessionAndSync(context: Context) {
@@ -877,11 +1078,16 @@ class BagiRataViewModel : ViewModel() {
       result
         .onSuccess { extracted -> mergeExtractedOrders(context, extracted) }
         .onFailure { err ->
-          _uiState.update {
-            it.copy(
-              isProcessingAudio = false,
-              audioError = "Gagal menganalisis audio: ${err.localizedMessage ?: "Coba rekam ulang"}",
-            )
+          if (err is QuotaExceededException) {
+            _uiState.update { it.copy(isProcessingAudio = false, audioError = err.message) }
+            handleQuotaExceeded(context, err)
+          } else {
+            _uiState.update {
+              it.copy(
+                isProcessingAudio = false,
+                audioError = "Gagal menganalisis audio: ${err.localizedMessage ?: "Coba rekam ulang"}",
+              )
+            }
           }
         }
     }
@@ -1063,8 +1269,14 @@ class BagiRataViewModel : ViewModel() {
           if (aiResult.isSuccess && aiResult.getOrNull()?.items?.isNotEmpty() == true) {
             aiResult
           } else {
-            val reason = aiResult.exceptionOrNull()?.localizedMessage ?: "hasil kosong"
-            fallbackNotice = "${aiConfig.activeProviderLabel} gagal ($reason), beralih ke OCR offline."
+            val err = aiResult.exceptionOrNull()
+            if (err is QuotaExceededException) {
+              handleQuotaExceeded(context, err)
+              fallbackNotice = "Kuota Cloud AI habis — struk diproses dengan OCR offline. Upgrade ke Pro untuk AI Cloud."
+            } else {
+              val reason = err?.localizedMessage ?: "hasil kosong"
+              fallbackNotice = "${aiConfig.activeProviderLabel} gagal ($reason), beralih ke OCR offline."
+            }
             ReceiptOcrHelper.scanReceiptFromUri(context, shareableUri)
           }
         } else {

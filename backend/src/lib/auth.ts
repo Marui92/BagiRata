@@ -9,6 +9,7 @@ export interface UserRecord {
   avatarUrl: string | null;
   plan: string;
   dailyAiLimit: number;
+  planExpiresAt: string | null;
   createdAt: string;
 }
 
@@ -120,6 +121,7 @@ export function mapUserRow(row: Record<string, unknown>): UserRecord {
     avatarUrl: row.avatar_url ? String(row.avatar_url) : null,
     plan: String(row.plan ?? "free"),
     dailyAiLimit: Number(row.daily_ai_limit ?? getDefaultDailyAiLimit()),
+    planExpiresAt: row.plan_expires_at ? new Date(String(row.plan_expires_at)).toISOString() : null,
     createdAt: row.created_at ? new Date(String(row.created_at)).toISOString() : new Date().toISOString(),
   };
 }
@@ -135,13 +137,23 @@ export async function requireAuthUser(request: Request): Promise<UserRecord | nu
     await ensureSchema();
     const sql = getSql();
     const rows = await sql`
-      SELECT id, email, name, avatar_url, plan, daily_ai_limit, created_at
+      SELECT id, email, name, avatar_url, plan, daily_ai_limit, plan_expires_at, created_at
       FROM users
       WHERE id = ${userId}
       LIMIT 1
     `;
     if (rows.length === 0) return null;
-    return mapUserRow(rows[0] as Record<string, unknown>);
+    const user = mapUserRow(rows[0] as Record<string, unknown>);
+    if (user.plan === "pro" && user.planExpiresAt && Date.parse(user.planExpiresAt) <= Date.now()) {
+      const defaultLimit = getDefaultDailyAiLimit();
+      await sql`
+        UPDATE users
+        SET plan = 'free', daily_ai_limit = ${defaultLimit}, plan_expires_at = NULL, updated_at = NOW()
+        WHERE id = ${user.id}
+      `;
+      return { ...user, plan: "free", dailyAiLimit: defaultLimit, planExpiresAt: null };
+    }
+    return user;
   } catch {
     return null;
   }

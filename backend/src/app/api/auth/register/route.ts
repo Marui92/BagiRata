@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     const inserted = await sql`
       INSERT INTO users (id, email, name, password_hash, plan, daily_ai_limit)
       VALUES (${userId}, ${email}, ${name}, ${passwordHash}, 'free', ${defaultLimit})
-      RETURNING id, email, name, avatar_url, plan, daily_ai_limit, created_at
+      RETURNING id, email, name, avatar_url, plan, daily_ai_limit, plan_expires_at, created_at
     `;
 
     const user = mapUserRow(inserted[0] as Record<string, unknown>);

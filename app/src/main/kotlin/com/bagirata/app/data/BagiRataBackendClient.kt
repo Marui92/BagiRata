@@ -23,6 +23,39 @@ data class CloudJsonResponse(
   val quota: CloudAiQuota?,
 )
 
+class QuotaExceededException(
+  message: String,
+  val quota: CloudAiQuota? = null,
+) : Exception(message)
+
+data class SubscriptionPlanItem(
+  val code: String,
+  val name: String,
+  val priceIdr: Long,
+  val durationDays: Int,
+  val dailyAiLimit: Int,
+  val badge: String,
+  val features: List<String>,
+)
+
+data class SubscriptionOverview(
+  val user: AuthUser,
+  val quota: CloudAiQuota?,
+  val canClaimTrial: Boolean,
+  val trialDays: Int,
+  val plans: List<SubscriptionPlanItem>,
+  val pendingReferenceCode: String? = null,
+  val activePlanCode: String? = null,
+  val activeExpiresAt: String? = null,
+)
+
+data class SubscriptionActionResult(
+  val overview: SubscriptionOverview,
+  val message: String,
+  val activated: Boolean,
+  val referenceCode: String? = null,
+)
+
 /**
  * HTTP client for the BagiRata Vercel + Neon Postgres backend:
  * - Auth (Register, Login, Google Sign-In, /me)
@@ -118,6 +151,72 @@ object BagiRataBackendClient {
       }
     }
 
+  suspend fun fetchSubscription(
+    baseUrl: String,
+    token: String,
+  ): Result<SubscriptionOverview> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val json = requestJson(baseUrl, "/api/subscription", "GET", token = token)
+        parseSubscriptionOverview(json)
+      }
+    }
+
+  suspend fun claimProTrial(
+    baseUrl: String,
+    token: String,
+  ): Result<SubscriptionActionResult> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val body = JSONObject().put("action", "trial")
+        val json = requestJson(baseUrl, "/api/subscription/activate", "POST", token = token, body = body)
+        parseSubscriptionActionResult(json)
+      }
+    }
+
+  suspend fun redeemProVoucher(
+    baseUrl: String,
+    token: String,
+    voucherCode: String,
+  ): Result<SubscriptionActionResult> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val body =
+          JSONObject()
+            .put("action", "redeem")
+            .put("voucherCode", voucherCode.trim())
+        val json = requestJson(baseUrl, "/api/subscription/activate", "POST", token = token, body = body)
+        parseSubscriptionActionResult(json)
+      }
+    }
+
+  suspend fun requestProUpgrade(
+    baseUrl: String,
+    token: String,
+    planCode: String,
+  ): Result<SubscriptionActionResult> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val body =
+          JSONObject()
+            .put("action", "request_upgrade")
+            .put("planCode", planCode.trim())
+        val json = requestJson(baseUrl, "/api/subscription/activate", "POST", token = token, body = body)
+        parseSubscriptionActionResult(json)
+      }
+    }
+
+  suspend fun cancelProSubscription(
+    baseUrl: String,
+    token: String,
+  ): Result<SubscriptionActionResult> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val json = requestJson(baseUrl, "/api/subscription/cancel", "POST", token = token, body = JSONObject())
+        parseSubscriptionActionResult(json)
+      }
+    }
+
   fun scanReceiptProxy(
     baseUrl: String,
     token: String,
@@ -180,6 +279,56 @@ object BagiRataBackendClient {
     return CloudJsonResponse(rawJson = json.toString(), quota = quota)
   }
 
+  private fun parseSubscriptionOverview(json: JSONObject): SubscriptionOverview {
+    val user =
+      AuthStore.parseUserJson(json.getJSONObject("user").toString())
+        ?: error("Data user langganan tidak valid")
+    val quota = json.optJSONObject("quota")?.let { AuthStore.parseQuotaJson(it.toString()) }
+    val plansArr = json.optJSONArray("plans") ?: JSONArray()
+    val plans = mutableListOf<SubscriptionPlanItem>()
+    for (i in 0 until plansArr.length()) {
+      val obj = plansArr.getJSONObject(i)
+      val featArr = obj.optJSONArray("features") ?: JSONArray()
+      val features = mutableListOf<String>()
+      for (j in 0 until featArr.length()) {
+        val f = featArr.optString(j, "").trim()
+        if (f.isNotBlank()) features.add(f)
+      }
+      plans.add(
+        SubscriptionPlanItem(
+          code = obj.optString("code", ""),
+          name = obj.optString("name", ""),
+          priceIdr = obj.optLong("priceIdr", 0L),
+          durationDays = obj.optInt("durationDays", 30),
+          dailyAiLimit = obj.optInt("dailyAiLimit", 300),
+          badge = obj.optString("badge", ""),
+          features = features,
+        )
+      )
+    }
+    val activeSub = json.optJSONObject("activeSubscription")
+    val pendingSub = json.optJSONObject("pendingSubscription")
+    return SubscriptionOverview(
+      user = user,
+      quota = quota,
+      canClaimTrial = json.optBoolean("canClaimTrial", false),
+      trialDays = json.optInt("trialDays", 7),
+      plans = plans,
+      pendingReferenceCode = pendingSub?.optString("referenceCode", "")?.takeIf { it.isNotBlank() && it != "null" },
+      activePlanCode = activeSub?.optString("planCode", "")?.takeIf { it.isNotBlank() && it != "null" },
+      activeExpiresAt = activeSub?.optString("expiresAt", "")?.takeIf { it.isNotBlank() && it != "null" } ?: user.planExpiresAt,
+    )
+  }
+
+  private fun parseSubscriptionActionResult(json: JSONObject): SubscriptionActionResult {
+    return SubscriptionActionResult(
+      overview = parseSubscriptionOverview(json),
+      message = json.optString("message", "Berhasil diperbarui."),
+      activated = json.optBoolean("activated", false),
+      referenceCode = json.optString("referenceCode", "").takeIf { it.isNotBlank() && it != "null" },
+    )
+  }
+
   private fun parseAuthResponse(json: JSONObject): AuthResponse {
     val token = json.optString("token", "").trim()
     val userObj = json.optJSONObject("user") ?: error("Respons login tidak lengkap")
@@ -226,11 +375,15 @@ object BagiRataBackendClient {
     conn.disconnect()
 
     if (statusCode !in 200..299) {
+      val parsedErr = runCatching { JSONObject(responseText) }.getOrNull()
       val errMsg =
-        runCatching { JSONObject(responseText).optString("error", "").trim() }
-          .getOrNull()
-          .takeIf { !it.isNullOrBlank() }
+        parsedErr?.optString("error", "")?.trim().takeIf { !it.isNullOrBlank() }
           ?: "Server error (HTTP $statusCode)"
+      val errCode = parsedErr?.optString("code", "")?.trim().orEmpty()
+      if (statusCode == 429 || errCode.equals("QUOTA_EXCEEDED", ignoreCase = true)) {
+        val quota = parsedErr?.optJSONObject("quota")?.let { AuthStore.parseQuotaJson(it.toString()) }
+        throw QuotaExceededException(errMsg, quota)
+      }
       error(errMsg)
     }
 

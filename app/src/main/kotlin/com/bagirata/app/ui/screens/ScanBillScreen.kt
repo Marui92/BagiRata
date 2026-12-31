@@ -78,6 +78,7 @@ fun ScanBillScreen(
   uiState: BagiRataUiState,
   aiConfig: AiConfig,
   onOpenAuth: () -> Unit,
+  onOpenUpgrade: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenOrderBook: () -> Unit,
   onOpenHistory: () -> Unit,
@@ -171,14 +172,18 @@ fun ScanBillScreen(
           // Compact AI engine & account status pills inside Hero
           val isAiActive = aiConfig.isConfigured
           val quota = uiState.authSession.quota
+          val isCloudQuotaEmpty =
+            isAiActive && aiConfig.provider == com.bagirata.app.data.AiProvider.CLOUD && quota != null && quota.remaining <= 0
           val aiPillText =
             when {
+              isCloudQuotaEmpty ->
+                "Kuota AI Habis • Upgrade Pro"
               isAiActive && aiConfig.provider == com.bagirata.app.data.AiProvider.CLOUD && quota != null ->
-                "Cloud AI Aktif (${quota.remaining}/${quota.limit}) • Ubah"
+                "Cloud AI (${quota.remaining}/${quota.limit}) • ${if (uiState.authSession.user?.isPro == true) "PRO" else "Free"}"
               isAiActive ->
-                "${aiConfig.activeProviderLabel} Aktif • Ketuk untuk ubah"
+                "${aiConfig.activeProviderLabel} Aktif"
               else ->
-                "Mode Offline • Aktifkan AI"
+                "Mode Offline • Masuk untuk AI"
             }
 
           FlowRow(
@@ -189,8 +194,8 @@ fun ScanBillScreen(
               modifier =
                 Modifier
                   .clip(RoundedCornerShape(50))
-                  .background(if (isAiActive) BagiRataColors.SuccessBg else BagiRataColors.AmberBg)
-                  .clickable(onClick = onOpenSettings)
+                  .background(if (isAiActive && !isCloudQuotaEmpty) BagiRataColors.SuccessBg else BagiRataColors.AmberBg)
+                  .clickable(onClick = if (isCloudQuotaEmpty) onOpenUpgrade else onOpenSettings)
                   .padding(horizontal = 12.dp, vertical = 6.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -198,14 +203,14 @@ fun ScanBillScreen(
               Icon(
                 imageVector = Icons.Default.AutoAwesome,
                 contentDescription = null,
-                tint = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+                tint = if (isAiActive && !isCloudQuotaEmpty) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
                 modifier = Modifier.size(14.dp),
               )
               Text(
                 text = aiPillText,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+                color = if (isAiActive && !isCloudQuotaEmpty) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
                 maxLines = 1,
                 softWrap = false,
               )

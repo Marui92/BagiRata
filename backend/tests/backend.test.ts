@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { hashPassword, isValidEmail, signAccessToken, verifyAccessToken, verifyPassword } from "../src/lib/auth";
 import { stripJsonCodeFence } from "../src/lib/ai";
 import { getWibDateString } from "../src/lib/quota";
+import { findPlanByCode, generateReferenceCode, getAllowedVoucherCodes, SUBSCRIPTION_PLANS } from "../src/lib/subscription";
 
 test("password hashing and verification uses scrypt safely", () => {
   const hash = hashPassword("rahasia123");
@@ -21,6 +22,7 @@ test("JWT sign and verify roundtrip works", async () => {
     avatarUrl: null,
     plan: "free",
     dailyAiLimit: 30,
+    planExpiresAt: null,
     createdAt: new Date().toISOString(),
   });
   const verified = await verifyAccessToken(token);
@@ -36,4 +38,17 @@ test("email validation and JSON fence stripping handle edge cases", () => {
 
   // 2026-12-30T17:30:00Z = 2026-12-31T00:30:00+07:00 (WIB)
   assert.equal(getWibDateString(new Date("2026-12-30T17:30:00Z")), "2026-12-31");
+});
+
+test("subscription catalog, voucher codes, and reference generator work", () => {
+  assert.equal(SUBSCRIPTION_PLANS.length, 2);
+  const monthly = findPlanByCode("pro_monthly");
+  assert.equal(monthly?.priceIdr, 29000);
+  assert.equal(monthly?.dailyAiLimit, 300);
+
+  const vouchers = getAllowedVoucherCodes();
+  assert.equal(vouchers.has("BAGIRATAPRO"), true);
+
+  const ref = generateReferenceCode();
+  assert.match(ref, /^BRP-[0-9A-F]{6}$/);
 });

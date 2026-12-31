@@ -65,6 +65,7 @@ import com.bagirata.app.ui.screens.ScanBillScreen
 import com.bagirata.app.ui.screens.SendWhatsAppScreen
 import com.bagirata.app.ui.screens.TransactionHistoryScreen
 import com.bagirata.app.ui.screens.TripSettlementScreen
+import com.bagirata.app.ui.screens.UpgradeProScreen
 import com.bagirata.app.ui.theme.BagiRataColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,6 +91,20 @@ fun BagiRataApp(
       onGoogleIdToken = { idToken -> viewModel.loginWithGoogleToken(context, idToken) },
       onLocalAuthError = { msg -> viewModel.setLocalAuthError(msg) },
       onContinueAsGuest = { viewModel.continueAsGuest(context) },
+    )
+    return
+  }
+
+  if (uiState.showUpgradeSheet) {
+    BackHandler { viewModel.dismissUpgradeSheet() }
+    UpgradeProScreen(
+      uiState = uiState,
+      onDismiss = { viewModel.dismissUpgradeSheet() },
+      onClaimTrial = { viewModel.claimProTrial(context) },
+      onRedeemVoucher = { code -> viewModel.redeemProVoucher(context, code) },
+      onRequestUpgrade = { planCode -> viewModel.requestProUpgrade(context, planCode) },
+      onCancelPro = { viewModel.cancelProSubscription(context) },
+      onOpenAdvancedByok = { viewModel.openAdvancedByokFromUpgrade() },
     )
     return
   }
@@ -242,6 +257,7 @@ fun BagiRataApp(
             uiState = uiState,
             aiConfig = uiState.aiConfig,
             onOpenAuth = { viewModel.openAuthScreen() },
+            onOpenUpgrade = { viewModel.openUpgradeSheet(context) },
             onOpenSettings = { viewModel.selectTab(MainTab.PROFILE) },
             onOpenOrderBook = { viewModel.openOrderBook(context) },
             onOpenHistory = { viewModel.selectTab(MainTab.HISTORY) },
@@ -289,6 +305,7 @@ fun BagiRataApp(
             aiConfig = uiState.aiConfig,
             onSaveAiConfig = { newConfig -> viewModel.saveAiConfig(context, newConfig) },
             onOpenAuth = { viewModel.openAuthScreen() },
+            onOpenUpgrade = { viewModel.openUpgradeSheet(context) },
             onSyncNow = { viewModel.syncNow(context, silent = false) },
             onLogout = { viewModel.logout(context) },
             onSaveServerSettings = { url, clientId -> viewModel.saveServerSettings(context, url, clientId) },

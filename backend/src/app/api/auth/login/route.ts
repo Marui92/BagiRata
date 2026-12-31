@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const sql = getSql();
 
     const rows = await sql`
-      SELECT id, email, name, password_hash, avatar_url, plan, daily_ai_limit, created_at
+      SELECT id, email, name, password_hash, avatar_url, plan, daily_ai_limit, plan_expires_at, created_at
       FROM users
       WHERE email = ${email}
       LIMIT 1

@@ -27,9 +27,9 @@ export async function POST(request: Request) {
     const quotaCheck = await consumeAiQuota(user, "scan-receipt");
     if (!quotaCheck.allowed) {
       return jsonError(
-        `Kuota AI harian (${quotaCheck.quota.limit}/hari) sudah habis. Reset besok pukul 00:00 WIB atau gunakan API Key pribadi di Profil.`,
+        `Kuota AI harian (${quotaCheck.quota.limit}/hari) sudah habis. Upgrade ke BagiRata Pro untuk hingga 500 request/hari atau coba gratis 7 hari!`,
         429,
-        { quota: quotaCheck.quota }
+        { code: "QUOTA_EXCEEDED", quota: quotaCheck.quota }
       );
     }
 

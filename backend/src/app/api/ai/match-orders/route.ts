@@ -29,9 +29,9 @@ export async function POST(request: Request) {
     const quotaCheck = await consumeAiQuota(user, "match-orders");
     if (!quotaCheck.allowed) {
       return jsonError(
-        `Kuota AI harian (${quotaCheck.quota.limit}/hari) sudah habis.`,
+        `Kuota AI harian (${quotaCheck.quota.limit}/hari) sudah habis. Upgrade ke BagiRata Pro untuk kuota lebih besar.`,
         429,
-        { quota: quotaCheck.quota }
+        { code: "QUOTA_EXCEEDED", quota: quotaCheck.quota }
       );
     }
 

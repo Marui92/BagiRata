@@ -27,7 +27,7 @@ export async function POST(request: Request) {
 
     // Find by google_sub first, then by email (seamless account linking)
     const existing = await sql`
-      SELECT id, email, name, avatar_url, plan, daily_ai_limit, created_at
+      SELECT id, email, name, avatar_url, plan, daily_ai_limit, plan_expires_at, created_at
       FROM users
       WHERE google_sub = ${googleProfile.sub} OR email = ${googleProfile.email}
       LIMIT 1
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
           avatar_url = COALESCE(${googleProfile.picture}, avatar_url),
           updated_at = NOW()
         WHERE id = ${targetId}
-        RETURNING id, email, name, avatar_url, plan, daily_ai_limit, created_at
+        RETURNING id, email, name, avatar_url, plan, daily_ai_limit, plan_expires_at, created_at
       `;
       row = updated[0] as Record<string, unknown>;
     } else {
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       const inserted = await sql`
         INSERT INTO users (id, email, name, google_sub, avatar_url, plan, daily_ai_limit)
         VALUES (${userId}, ${googleProfile.email}, ${googleProfile.name}, ${googleProfile.sub}, ${googleProfile.picture}, 'free', ${defaultLimit})
-        RETURNING id, email, name, avatar_url, plan, daily_ai_limit, created_at
+        RETURNING id, email, name, avatar_url, plan, daily_ai_limit, plan_expires_at, created_at
       `;
       row = inserted[0] as Record<string, unknown>;
     }

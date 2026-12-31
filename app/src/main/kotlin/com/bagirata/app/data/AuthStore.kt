@@ -10,7 +10,11 @@ data class AuthUser(
   val avatarUrl: String? = null,
   val plan: String = "free",
   val dailyAiLimit: Int = 30,
-)
+  val planExpiresAt: String? = null,
+) {
+  val isPro: Boolean
+    get() = plan.equals("pro", ignoreCase = true)
+}
 
 data class CloudAiQuota(
   val used: Int = 0,
@@ -149,6 +153,7 @@ object AuthStore {
       .put("avatarUrl", user.avatarUrl.orEmpty())
       .put("plan", user.plan)
       .put("dailyAiLimit", user.dailyAiLimit)
+      .put("planExpiresAt", user.planExpiresAt.orEmpty())
       .toString()
 
   internal fun parseUserJson(raw: String): AuthUser? =
@@ -164,6 +169,7 @@ object AuthStore {
         avatarUrl = obj.optString("avatarUrl", "").takeIf { it.isNotBlank() },
         plan = obj.optString("plan", "free").ifBlank { "free" },
         dailyAiLimit = obj.optInt("dailyAiLimit", 30).coerceAtLeast(1),
+        planExpiresAt = obj.optString("planExpiresAt", "").takeIf { it.isNotBlank() && it != "null" },
       )
     }.getOrNull()
 

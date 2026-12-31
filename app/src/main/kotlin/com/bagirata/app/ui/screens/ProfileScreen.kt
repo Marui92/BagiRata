@@ -8,6 +8,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,16 +27,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,6 +96,7 @@ fun ProfileScreen(
   aiConfig: AiConfig,
   onSaveAiConfig: (AiConfig) -> Unit,
   onOpenAuth: () -> Unit,
+  onOpenUpgrade: () -> Unit,
   onSyncNow: () -> Unit,
   onLogout: () -> Unit,
   onSaveServerSettings: (backendUrl: String, googleWebClientId: String) -> Unit,
@@ -99,13 +105,13 @@ fun ProfileScreen(
 ) {
   val context = LocalContext.current
   var showAddAccountDialog by remember { mutableStateOf(false) }
+  var showAdvancedOptions by remember { mutableStateOf(false) }
   var selectedProvider by remember(aiConfig.provider) { mutableStateOf(aiConfig.provider) }
   var geminiKeyInput by remember(aiConfig.geminiApiKey) { mutableStateOf(aiConfig.geminiApiKey) }
   var openRouterKeyInput by remember(aiConfig.openRouterApiKey) { mutableStateOf(aiConfig.openRouterApiKey) }
   var openRouterModelInput by remember(aiConfig.openRouterModel) { mutableStateOf(aiConfig.effectiveOpenRouterModel) }
-  var showServerSettings by remember { mutableStateOf(false) }
   var backendUrlInput by remember(uiState.authSession.backendUrl) { mutableStateOf(uiState.authSession.effectiveBackendUrl) }
-  var googleClientIdInput by remember(uiState.authSession.googleWebClientId) { mutableStateOf(uiState.authSession.googleWebClientId) }
+  var googleClientIdInput by remember(uiState.authSession.googleWebClientId) { mutableStateOf(uiState.authSession.effectiveGoogleWebClientId) }
 
   val qrisPicker =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -230,6 +236,24 @@ fun ProfileScreen(
               }
             }
 
+            Button(
+              onClick = onOpenUpgrade,
+              shape = RoundedCornerShape(14.dp),
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = if (user.isPro) BagiRataColors.BrandCoralSoft else BagiRataColors.BrandCoral,
+                  contentColor = if (user.isPro) BagiRataColors.BrandCoral else Color.White,
+                ),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Icon(Icons.Default.WorkspacePremium, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = if (user.isPro) "Kelola Langganan BagiRata Pro" else "Upgrade ke BagiRata Pro (300/hari)",
+                fontWeight = FontWeight.Bold,
+              )
+            }
+
             if (!uiState.syncMessage.isNullOrBlank()) {
               Text(
                 text = uiState.syncMessage,
@@ -267,7 +291,7 @@ fun ProfileScreen(
                 onClick = onLogout,
                 shape = RoundedCornerShape(12.dp),
               ) {
-                Icon(Icons.Default.Logout, contentDescription = "Keluar", tint = BagiRataColors.ErrorSoft, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Keluar", tint = BagiRataColors.ErrorSoft, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Keluar", color = BagiRataColors.ErrorSoft, fontWeight = FontWeight.SemiBold)
               }
@@ -452,7 +476,7 @@ fun ProfileScreen(
       }
     }
 
-    // 3. Pengaturan AI (Gemini / OpenRouter) & Default Narrative Mode
+    // 3. Catatan WA & Status AI (Tampilan Bersih — tanpa input teknis)
     item {
       Card(
         colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
@@ -469,169 +493,17 @@ fun ProfileScreen(
               Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BagiRataColors.SuccessGreen, modifier = Modifier.size(20.dp))
             }
             Column {
-              Text("Pengaturan AI & Catatan WA", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary)
-              Text("Pilih Gemini AI atau OpenRouter untuk scan struk, audio & catatan WA", style = MaterialTheme.typography.bodySmall, color = BagiRataColors.TextMuted)
-            }
-          }
-
-          Text(
-            text = "Provider AI Aktif:",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = BagiRataColors.TextPrimary,
-          )
-
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AiProvider.entries.forEach { provider ->
-              FilterChip(
-                selected = selectedProvider == provider,
-                onClick = { selectedProvider = provider },
-                label = {
-                  Text(
-                    text = provider.displayName,
-                    fontWeight = if (selectedProvider == provider) FontWeight.Bold else FontWeight.Medium,
-                  )
-                },
-              )
-            }
-          }
-
-          if (selectedProvider == AiProvider.CLOUD) {
-            if (uiState.authSession.isLoggedIn) {
+              Text("AI & Catatan WhatsApp", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary)
               Text(
-                text = "Menggunakan server BagiRata Cloud (Vercel) dengan kuota harian Anda — tidak perlu mengisi API Key pribadi.",
+                text =
+                  if (aiConfig.isConfigured) {
+                    "Mesin AI aktif: ${aiConfig.activeProviderLabel}"
+                  } else {
+                    "Mode Offline • Masuk ke akun untuk aktifkan Cloud AI gratis"
+                  },
                 style = MaterialTheme.typography.bodySmall,
                 color = BagiRataColors.TextMuted,
               )
-            } else {
-              Text(
-                text = "Masuk ke akun BagiRata di bagian atas untuk menggunakan BagiRata Cloud AI tanpa API Key pribadi.",
-                style = MaterialTheme.typography.bodySmall,
-                color = BagiRataColors.AmberWarn,
-              )
-            }
-          } else if (selectedProvider == AiProvider.GEMINI) {
-            OutlinedTextField(
-              value = geminiKeyInput,
-              onValueChange = { geminiKeyInput = it },
-              label = { Text("Gemini API Key (Google AI Studio)") },
-              placeholder = { Text("AIza...") },
-              singleLine = true,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-              text = "Model aktif: gemini-3.5-flash-lite (mendukung foto struk, audio, & teks).",
-              style = MaterialTheme.typography.labelSmall,
-              color = BagiRataColors.TextMuted,
-            )
-          } else {
-            OutlinedTextField(
-              value = openRouterKeyInput,
-              onValueChange = { openRouterKeyInput = it },
-              label = { Text("OpenRouter API Key") },
-              placeholder = { Text("sk-or-v1-...") },
-              singleLine = true,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedTextField(
-              value = openRouterModelInput,
-              onValueChange = { openRouterModelInput = it },
-              label = { Text("Model OpenRouter") },
-              placeholder = { Text(AiConfig.DEFAULT_OPENROUTER_MODEL) },
-              singleLine = true,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth(),
-            )
-
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              AiConfig.RECOMMENDED_OPENROUTER_MODELS.forEach { modelSlug ->
-                FilterChip(
-                  selected = openRouterModelInput.trim().equals(modelSlug, ignoreCase = true),
-                  onClick = { openRouterModelInput = modelSlug },
-                  label = { Text(modelSlug.substringAfter("/"), style = MaterialTheme.typography.labelSmall) },
-                )
-              }
-            }
-
-            Text(
-              text = "Rekomendasi: google/gemini-2.5-flash-lite atau google/gemini-2.5-flash karena mendukung foto struk, rekaman audio, dan teks sekaligus.",
-              style = MaterialTheme.typography.labelSmall,
-              color = BagiRataColors.TextMuted,
-            )
-          }
-
-          Button(
-            onClick = {
-              val updated =
-                AiConfig(
-                  provider = selectedProvider,
-                  geminiApiKey = geminiKeyInput.trim(),
-                  openRouterApiKey = openRouterKeyInput.trim(),
-                  openRouterModel = openRouterModelInput.trim().ifBlank { AiConfig.DEFAULT_OPENROUTER_MODEL },
-                  cloudAuthToken = uiState.authSession.token,
-                  cloudBackendUrl = uiState.authSession.effectiveBackendUrl,
-                )
-              onSaveAiConfig(updated)
-              val msg =
-                if (updated.isConfigured) {
-                  "Pengaturan ${updated.activeProviderLabel} tersimpan"
-                } else if (selectedProvider == AiProvider.CLOUD) {
-                  "Login dulu agar BagiRata Cloud AI aktif"
-                } else {
-                  "API Key kosong — aplikasi menggunakan Mode Offline"
-                }
-              Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-            },
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text("Simpan Pengaturan AI", fontWeight = FontWeight.Bold)
-          }
-
-          HorizontalDivider(color = BagiRataColors.BorderSubtle)
-
-          TextButton(
-            onClick = { showServerSettings = !showServerSettings },
-          ) {
-            Text(
-              text = if (showServerSettings) "Sembunyikan Pengaturan Server & Google" else "Pengaturan Server Backend & Google Sign-In",
-              style = MaterialTheme.typography.labelMedium,
-              color = BagiRataColors.EmeraldPrimary,
-            )
-          }
-
-          if (showServerSettings) {
-            OutlinedTextField(
-              value = backendUrlInput,
-              onValueChange = { backendUrlInput = it },
-              label = { Text("URL Backend Vercel") },
-              placeholder = { Text("https://bagirata-kappa.vercel.app") },
-              singleLine = true,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-              value = googleClientIdInput,
-              onValueChange = { googleClientIdInput = it },
-              label = { Text("Google Web Client ID (opsional)") },
-              placeholder = { Text("xxxx.apps.googleusercontent.com") },
-              singleLine = true,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedButton(
-              onClick = {
-                onSaveServerSettings(backendUrlInput, googleClientIdInput)
-                Toast.makeText(context, "Pengaturan server tersimpan", Toast.LENGTH_SHORT).show()
-              },
-              shape = RoundedCornerShape(12.dp),
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Text("Simpan Pengaturan Server", fontWeight = FontWeight.SemiBold)
             }
           }
 
@@ -648,6 +520,191 @@ fun ProfileScreen(
                 onClick = { onSetDefaultNarrativeMode(mode) },
                 label = { Text("${mode.emoji} ${mode.label}", style = MaterialTheme.typography.labelSmall) },
               )
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Opsi Lanjutan (Tersembunyi default: BYOK API Key Pribadi & Pengaturan Server)
+    item {
+      Card(
+        colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { showAdvancedOptions = !showAdvancedOptions }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              modifier = Modifier.weight(1f),
+            ) {
+              Box(
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(BagiRataColors.SurfaceElevated),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(Icons.Default.Tune, contentDescription = null, tint = BagiRataColors.TextMuted, modifier = Modifier.size(18.dp))
+              }
+              Column {
+                Text(
+                  text = "Opsi Lanjutan (API Key Pribadi)",
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = BagiRataColors.TextPrimary,
+                )
+                Text(
+                  text = "Opsional untuk power user (BYOK Gemini / OpenRouter & Server)",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = BagiRataColors.TextMuted,
+                )
+              }
+            }
+            Icon(
+              imageVector = if (showAdvancedOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+              contentDescription = null,
+              tint = BagiRataColors.TextMuted,
+            )
+          }
+
+          if (showAdvancedOptions) {
+            HorizontalDivider(color = BagiRataColors.BorderSubtle)
+
+            Text(
+              text = "Provider AI Aktif:",
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.SemiBold,
+              color = BagiRataColors.TextPrimary,
+            )
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              AiProvider.entries.forEach { provider ->
+                FilterChip(
+                  selected = selectedProvider == provider,
+                  onClick = { selectedProvider = provider },
+                  label = {
+                    Text(
+                      text = provider.displayName,
+                      fontWeight = if (selectedProvider == provider) FontWeight.Bold else FontWeight.Medium,
+                    )
+                  },
+                )
+              }
+            }
+
+            if (selectedProvider == AiProvider.CLOUD) {
+              Text(
+                text =
+                  if (uiState.authSession.isLoggedIn) {
+                    "Menggunakan server BagiRata Cloud dengan kuota akun Anda — tidak perlu mengisi API Key pribadi."
+                  } else {
+                    "Masuk ke akun BagiRata di bagian atas untuk mengaktifkan BagiRata Cloud AI."
+                  },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (uiState.authSession.isLoggedIn) BagiRataColors.TextMuted else BagiRataColors.AmberWarn,
+              )
+            } else if (selectedProvider == AiProvider.GEMINI) {
+              OutlinedTextField(
+                value = geminiKeyInput,
+                onValueChange = { geminiKeyInput = it },
+                label = { Text("Gemini API Key (Google AI Studio)") },
+                placeholder = { Text("AIza...") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+              )
+            } else {
+              OutlinedTextField(
+                value = openRouterKeyInput,
+                onValueChange = { openRouterKeyInput = it },
+                label = { Text("OpenRouter API Key") },
+                placeholder = { Text("sk-or-v1-...") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+              )
+              OutlinedTextField(
+                value = openRouterModelInput,
+                onValueChange = { openRouterModelInput = it },
+                label = { Text("Model OpenRouter") },
+                placeholder = { Text(AiConfig.DEFAULT_OPENROUTER_MODEL) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+              )
+              FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AiConfig.RECOMMENDED_OPENROUTER_MODELS.forEach { modelSlug ->
+                  FilterChip(
+                    selected = openRouterModelInput.trim().equals(modelSlug, ignoreCase = true),
+                    onClick = { openRouterModelInput = modelSlug },
+                    label = { Text(modelSlug.substringAfter("/"), style = MaterialTheme.typography.labelSmall) },
+                  )
+                }
+              }
+            }
+
+            Button(
+              onClick = {
+                val updated =
+                  AiConfig(
+                    provider = selectedProvider,
+                    geminiApiKey = geminiKeyInput.trim(),
+                    openRouterApiKey = openRouterKeyInput.trim(),
+                    openRouterModel = openRouterModelInput.trim().ifBlank { AiConfig.DEFAULT_OPENROUTER_MODEL },
+                    cloudAuthToken = uiState.authSession.token,
+                    cloudBackendUrl = uiState.authSession.effectiveBackendUrl,
+                  )
+                onSaveAiConfig(updated)
+                val msg =
+                  if (updated.isConfigured) "Pengaturan ${updated.activeProviderLabel} tersimpan"
+                  else if (selectedProvider == AiProvider.CLOUD) "Login dulu agar BagiRata Cloud AI aktif"
+                  else "API Key kosong — aplikasi menggunakan Mode Offline"
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+              },
+              shape = RoundedCornerShape(12.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text("Simpan Provider AI", fontWeight = FontWeight.Bold)
+            }
+
+            HorizontalDivider(color = BagiRataColors.BorderSubtle)
+
+            OutlinedTextField(
+              value = backendUrlInput,
+              onValueChange = { backendUrlInput = it },
+              label = { Text("URL Backend Vercel") },
+              singleLine = true,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = googleClientIdInput,
+              onValueChange = { googleClientIdInput = it },
+              label = { Text("Google Web Client ID") },
+              singleLine = true,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedButton(
+              onClick = {
+                onSaveServerSettings(backendUrlInput, googleClientIdInput)
+                Toast.makeText(context, "Pengaturan server tersimpan", Toast.LENGTH_SHORT).show()
+              },
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text("Simpan Pengaturan Server", fontWeight = FontWeight.SemiBold)
             }
           }
         }

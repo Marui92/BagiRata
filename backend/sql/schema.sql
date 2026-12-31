@@ -7,6 +7,22 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_url TEXT,
   plan TEXT NOT NULL DEFAULT 'free',
   daily_ai_limit INTEGER NOT NULL DEFAULT 30,
+  plan_expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan_code TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  amount_idr INTEGER NOT NULL DEFAULT 0,
+  payment_method TEXT,
+  voucher_code TEXT,
+  reference_code TEXT,
+  starts_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
