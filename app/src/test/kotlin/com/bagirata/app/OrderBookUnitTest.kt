@@ -1,6 +1,7 @@
 package com.bagirata.app
 
 import com.bagirata.app.audio.OfflineTranscriptOrderParser
+import com.bagirata.app.audio.PersonNameMatcher
 import com.bagirata.app.domain.BillCalculator
 import com.bagirata.app.domain.ItemAllocation
 import com.bagirata.app.domain.OrderBookMatcher
@@ -42,6 +43,76 @@ class OrderBookUnitTest {
     assertEquals("Pizza Margherita", pizza.itemName)
     assertTrue(pizza.isShared)
     assertEquals(setOf("Budi Santoso", "Ani"), pizza.personNames.toSet())
+  }
+
+  @Test
+  fun offlineTranscriptParser_handlesUnpunctuatedMultiPersonSpeechAndHonorifics() {
+    // Typical Android SpeechRecognizer output: NO commas, Indonesian honorifics, phonetic spelling
+    val transcript = "Oke untuk Mas Rizki pesan nasi goreng 1 sama es teh dua Mbak Candra pesan ayam bakar"
+    val parsed =
+      OfflineTranscriptOrderParser.parse(
+        transcript,
+        knownPersonNames = listOf("Muhammad Rizky Pristian", "Chandra Wijaya"),
+      )
+
+    assertEquals(3, parsed.orders.size)
+    assertEquals(listOf("Muhammad Rizky Pristian"), parsed.orders[0].personNames)
+    assertEquals("Nasi Goreng", parsed.orders[0].itemName)
+    assertEquals(listOf("Muhammad Rizky Pristian"), parsed.orders[1].personNames)
+    assertEquals("Es Teh", parsed.orders[1].itemName)
+    assertEquals(2, parsed.orders[1].quantity)
+    assertEquals(listOf("Chandra Wijaya"), parsed.orders[2].personNames)
+    assertEquals("Ayam Bakar", parsed.orders[2].itemName)
+  }
+
+  @Test
+  fun offlineTranscriptParser_handlesMenuForPersonWithoutVerb() {
+    val parsed =
+      OfflineTranscriptOrderParser.parse(
+        "nasi goreng buat Dika, es teh punya Sinta",
+        knownPersonNames = emptyList(),
+      )
+
+    assertEquals(2, parsed.orders.size)
+    assertEquals("Nasi Goreng", parsed.orders[0].itemName)
+    assertEquals(listOf("Dika"), parsed.orders[0].personNames)
+    assertEquals("Es Teh", parsed.orders[1].itemName)
+    assertEquals(listOf("Sinta"), parsed.orders[1].personNames)
+  }
+
+  @Test
+  fun offlineTranscriptParser_handlesVerblessUnpunctuatedMultiPersonWithFullNames() {
+    val parsed =
+      OfflineTranscriptOrderParser.parse(
+        "Oke Mas Rizki nasi goreng 1 Mbak Candra ayam bakar",
+        knownPersonNames = listOf("Muhammad Rizky Pristian", "Chandra Wijaya"),
+      )
+
+    assertEquals(2, parsed.orders.size)
+    assertEquals("Nasi Goreng", parsed.orders[0].itemName)
+    assertEquals(listOf("Muhammad Rizky Pristian"), parsed.orders[0].personNames)
+    assertEquals("Ayam Bakar", parsed.orders[1].itemName)
+    assertEquals(listOf("Chandra Wijaya"), parsed.orders[1].personNames)
+  }
+
+  @Test
+  fun personNameMatcher_matchesPhoneticAndMiddleNamesWithoutFalseMerges() {
+    val people =
+      listOf(
+        Person(id = "1", name = "Muhammad Rizky Pristian", phoneNumber = "08111"),
+        Person(id = "2", name = "Chandra Wijaya", phoneNumber = "08222"),
+        Person(id = "3", name = "Annisa Putri", phoneNumber = "08333"),
+        Person(id = "4", name = "Ani", phoneNumber = "08444"),
+      )
+
+    assertEquals("1", PersonNameMatcher.findBestMatch("Mas Rizki", people) { it.name }?.id)
+    assertEquals("1", PersonNameMatcher.findBestMatch("Riski", people) { it.name }?.id)
+    assertEquals("2", PersonNameMatcher.findBestMatch("Candra", people) { it.name }?.id)
+    assertEquals("3", PersonNameMatcher.findBestMatch("Kak Anisa", people) { it.name }?.id)
+    // Distinct short name "Ari" must NOT falsely match "Ani"
+    assertEquals(null, PersonNameMatcher.findBestMatch("Ari", people) { it.name })
+    // Honorifics & filler words stripped cleanly for new names
+    assertEquals("Hendra", PersonNameMatcher.cleanSpokenName("Oke untuk Mas Hendra"))
   }
 
   @Test

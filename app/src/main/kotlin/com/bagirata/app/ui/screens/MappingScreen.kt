@@ -480,8 +480,8 @@ fun MappingScreen(
         val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
         linkContactLauncher.launch(intent)
       },
-      onSaveManualPhone = { phone ->
-        onLinkPersonContact(person.id, null, phone)
+      onSaveDetails = { editedName, phone ->
+        onLinkPersonContact(person.id, editedName, phone)
         linkingPerson = null
       },
       onDismiss = { linkingPerson = null },

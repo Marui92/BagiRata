@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bagirata.app.audio.GeminiOrderExtractor
 import com.bagirata.app.audio.OfflineTranscriptOrderParser
+import com.bagirata.app.audio.PersonNameMatcher
 import com.bagirata.app.data.ApiKeyStore
 import com.bagirata.app.data.OrderBookStore
 import com.bagirata.app.data.TransactionHistoryStore
@@ -588,14 +589,9 @@ class BagiRataViewModel : ViewModel() {
       for (entry in extracted.orders) {
         val resolvedIds = mutableSetOf<String>()
         for (spokenName in entry.personNames) {
-          val clean = spokenName.trim()
+          val clean = PersonNameMatcher.cleanSpokenName(spokenName)
           if (clean.isBlank()) continue
-          val existing =
-            updatedPeople.firstOrNull { person ->
-              person.name.equals(clean, ignoreCase = true) ||
-                person.name.substringBefore(" ").equals(clean, ignoreCase = true) ||
-                clean.substringBefore(" ").equals(person.name, ignoreCase = true)
-            }
+          val existing = PersonNameMatcher.findBestMatch(clean, updatedPeople) { it.name }
           if (existing != null) {
             resolvedIds.add(existing.id)
           } else {
@@ -937,11 +933,7 @@ class BagiRataViewModel : ViewModel() {
       if (alreadyExistsByPhone) return
 
       val tempMatch =
-        currentPeople.firstOrNull {
-          !it.hasWhatsAppNumber &&
-            (it.name.equals(cleanName, ignoreCase = true) ||
-              it.name.equals(cleanName.substringBefore(" "), ignoreCase = true))
-        }
+        PersonNameMatcher.findBestMatch(cleanName, currentPeople.filter { !it.hasWhatsAppNumber }) { it.name }
       if (tempMatch != null) {
         linkPersonContact(tempMatch.id, cleanName, phoneNumber, context)
         return
@@ -957,16 +949,17 @@ class BagiRataViewModel : ViewModel() {
   }
 
   fun linkPersonContact(personId: String, newName: String? = null, phoneNumber: String, context: Context? = null) {
+    val cleanName = newName?.trim()?.takeIf { it.isNotBlank() }
     val normalizedPhone = Formatters.normalizeWhatsAppNumber(phoneNumber)
-    if (normalizedPhone.isBlank()) return
+    if (cleanName == null && normalizedPhone.isBlank()) return
     _uiState.update { state ->
       state.copy(
         people =
           state.people.map { person ->
             if (person.id == personId) {
               person.copy(
-                name = newName?.trim()?.takeIf { it.isNotBlank() } ?: person.name,
-                phoneNumber = phoneNumber.trim(),
+                name = cleanName ?: person.name,
+                phoneNumber = if (normalizedPhone.isNotBlank()) phoneNumber.trim() else person.phoneNumber,
               )
             } else {
               person

@@ -35,11 +35,12 @@ class OrderAudioRecorder {
       }
 
     mr.apply {
-      setAudioSource(MediaRecorder.AudioSource.MIC)
+      runCatching { setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION) }
+        .onFailure { setAudioSource(MediaRecorder.AudioSource.MIC) }
       setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
       setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-      setAudioSamplingRate(22050)
-      setAudioEncodingBitRate(64_000)
+      setAudioSamplingRate(44100)
+      setAudioEncodingBitRate(96_000)
       setAudioChannels(1)
       setOutputFile(outFile.absolutePath)
       prepare()

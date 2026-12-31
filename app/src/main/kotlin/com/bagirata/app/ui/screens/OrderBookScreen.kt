@@ -124,7 +124,13 @@ fun OrderBookScreen(
   var linkingPerson by remember { mutableStateOf<Person?>(null) }
   var showAddOrderDialog by remember { mutableStateOf(false) }
   var editingOrder by remember { mutableStateOf<BookedOrderItem?>(null) }
-  var showTranscripts by remember { mutableStateOf(false) }
+  var showTranscripts by remember { mutableStateOf(uiState.audioTranscripts.isNotEmpty()) }
+
+  LaunchedEffect(uiState.audioTranscripts.size) {
+    if (uiState.audioTranscripts.isNotEmpty()) {
+      showTranscripts = true
+    }
+  }
 
   DisposableEffect(Unit) {
     onDispose {
@@ -502,9 +508,7 @@ fun OrderBookScreen(
                   val missingWa = !person.hasWhatsAppNumber
                   InputChip(
                     selected = true,
-                    onClick = {
-                      if (missingWa) linkingPerson = person
-                    },
+                    onClick = { linkingPerson = person },
                     colors =
                       InputChipDefaults.inputChipColors(
                         selectedContainerColor =
@@ -760,8 +764,8 @@ fun OrderBookScreen(
         val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
         linkContactLauncher.launch(intent)
       },
-      onSaveManualPhone = { phone ->
-        onLinkPersonContact(person.id, null, phone)
+      onSaveDetails = { editedName, phone ->
+        onLinkPersonContact(person.id, editedName, phone)
         linkingPerson = null
       },
       onDismiss = { linkingPerson = null },
@@ -850,19 +854,20 @@ private fun AddOrderBookPersonDialog(
 fun LinkWhatsAppDialog(
   person: Person,
   onPickContact: () -> Unit,
-  onSaveManualPhone: (String) -> Unit,
+  onSaveDetails: (newName: String, phone: String) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  var phone by remember { mutableStateOf(person.phoneNumber) }
+  var name by remember(person.id) { mutableStateOf(person.name) }
+  var phone by remember(person.id) { mutableStateOf(person.phoneNumber) }
 
   AlertDialog(
     onDismissRequest = onDismiss,
     containerColor = BagiRataColors.SurfaceCard,
-    title = { Text("Hubungkan WA untuk ${person.name}", fontWeight = FontWeight.Bold) },
+    title = { Text("Edit Peserta / Hubungkan WA", fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-          text = "Peserta ini terdeteksi dari rekaman audio. Pilih dari kontak atau ketik nomor WhatsApp-nya:",
+          text = "Perbaiki nama jika perlu, pilih dari kontak HP, atau ketik nomor WhatsApp:",
           style = MaterialTheme.typography.bodySmall,
           color = BagiRataColors.TextMuted,
         )
@@ -877,9 +882,16 @@ fun LinkWhatsAppDialog(
           Text("Pilih dari Kontak HP")
         }
         OutlinedTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = { Text("Nama Peserta") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
           value = phone,
           onValueChange = { phone = it },
-          label = { Text("Atau Input Nomor WA") },
+          label = { Text("Nomor WA (opsional)") },
           placeholder = { Text("08123456789") },
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
           singleLine = true,
@@ -890,12 +902,12 @@ fun LinkWhatsAppDialog(
     confirmButton = {
       Button(
         onClick = {
-          if (Formatters.normalizeWhatsAppNumber(phone).isNotBlank()) {
-            onSaveManualPhone(phone)
+          if (name.isNotBlank() || Formatters.normalizeWhatsAppNumber(phone).isNotBlank()) {
+            onSaveDetails(name.trim(), phone.trim())
           }
         }
       ) {
-        Text("Simpan Nomor")
+        Text("Simpan")
       }
     },
     dismissButton = {
