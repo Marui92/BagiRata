@@ -137,7 +137,7 @@ export default function AdminCmsClient({
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [adminLabel, setAdminLabel] = useState(initialAdminLabel);
   const [loginMode, setLoginMode] = useState<"email" | "secret">("email");
-  const [email, setEmail] = useState("risqigatez@gmail.com");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [adminSecret, setAdminSecret] = useState("");
@@ -457,7 +457,7 @@ export default function AdminCmsClient({
               </button>
             </div>
 
-            <form onSubmit={handleLogin} style={{ display: "grid", gap: 15 }}>
+            <form onSubmit={handleLogin} autoComplete="off" style={{ display: "grid", gap: 15 }}>
               {loginMode === "email" ? (
                 <>
                   <div className="field-group">
@@ -468,8 +468,10 @@ export default function AdminCmsClient({
                       </span>
                       <input
                         type="email"
+                        name="admin_email"
+                        autoComplete="off"
                         required
-                        placeholder="risqigatez@gmail.com"
+                        placeholder="admin@domain.com"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         className="input-control with-icon"
@@ -478,13 +480,15 @@ export default function AdminCmsClient({
                   </div>
 
                   <div className="field-group">
-                    <label className="field-label">Password Akun BagiRata</label>
+                    <label className="field-label">Password Akun Admin</label>
                     <div className="input-wrap">
                       <span className="input-icon">
                         <IconLock />
                       </span>
                       <input
                         type={showPassword ? "text" : "password"}
+                        name="admin_password"
+                        autoComplete="new-password"
                         required
                         placeholder="Masukkan password Anda"
                         value={password}
@@ -511,8 +515,10 @@ export default function AdminCmsClient({
                     </span>
                     <input
                       type={showPassword ? "text" : "password"}
+                      name="admin_secret"
+                      autoComplete="new-password"
                       required
-                      placeholder="Tempel ADMIN_SECRET dari Vercel"
+                      placeholder="Masukkan Admin Secret"
                       value={adminSecret}
                       onChange={(e) => setAdminSecret(e.target.value)}
                       className="input-control with-icon with-trailing"

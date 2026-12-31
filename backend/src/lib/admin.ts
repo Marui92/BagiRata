@@ -13,7 +13,7 @@ function getAdminJwtKey(): Uint8Array {
 }
 
 export function getAdminEmails(): Set<string> {
-  const raw = process.env.ADMIN_EMAILS?.trim() || "risqigatez@gmail.com";
+  const raw = process.env.ADMIN_EMAILS?.trim() || "";
   return new Set(
     raw
       .split(",")
