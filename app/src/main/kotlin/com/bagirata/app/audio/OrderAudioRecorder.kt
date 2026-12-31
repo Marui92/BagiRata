@@ -100,7 +100,7 @@ class OfflineSpeechHelper(private val context: Context) {
   ) {
     stop()
     if (!isAvailable()) {
-      onError("Pengenalan suara offline tidak tersedia di perangkat ini. Atur Gemini API Key untuk rekam audio AI.")
+      onError("Pengenalan suara offline tidak tersedia di perangkat ini. Atur API Key Gemini / OpenRouter untuk rekam audio AI.")
       return
     }
 

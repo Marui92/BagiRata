@@ -543,13 +543,13 @@ class BagiRataViewModel : ViewModel() {
   // MARK: - Order Book & Audio Processing
 
   fun processRecordedAudio(context: Context, audioFile: File) {
-    val geminiKey = ApiKeyStore.getGeminiApiKey(context)
-    if (geminiKey.isBlank()) {
+    val aiConfig = ApiKeyStore.getAiConfig(context)
+    if (!aiConfig.isConfigured) {
       audioFile.delete()
       _uiState.update {
         it.copy(
           isProcessingAudio = false,
-          audioError = "Gemini API Key belum diatur. Atur API Key di tab Profil untuk analisis rekaman audio AI, atau gunakan mode suara offline.",
+          audioError = "API Key AI (Gemini / OpenRouter) belum diatur. Atur di tab Profil untuk analisis rekaman audio AI, atau gunakan mode suara offline.",
         )
       }
       return
@@ -559,7 +559,7 @@ class BagiRataViewModel : ViewModel() {
 
     viewModelScope.launch {
       val knownNames = _uiState.value.people.map { it.name }
-      val result = GeminiOrderExtractor.extractOrdersFromAudio(audioFile, knownNames, geminiKey)
+      val result = GeminiOrderExtractor.extractOrdersFromAudio(audioFile, knownNames, aiConfig)
       audioFile.delete()
 
       result
@@ -736,17 +736,17 @@ class BagiRataViewModel : ViewModel() {
 
     viewModelScope.launch {
       val shareableUri = copyToShareableReceiptUri(context, uri)
-      val geminiKey = ApiKeyStore.getGeminiApiKey(context)
+      val aiConfig = ApiKeyStore.getAiConfig(context)
 
       var fallbackNotice: String? = null
       val result =
-        if (geminiKey.isNotBlank()) {
-          val geminiResult = GeminiReceiptScanner.scanReceipt(context, shareableUri, geminiKey)
-          if (geminiResult.isSuccess && geminiResult.getOrNull()?.items?.isNotEmpty() == true) {
-            geminiResult
+        if (aiConfig.isConfigured) {
+          val aiResult = GeminiReceiptScanner.scanReceipt(context, shareableUri, aiConfig)
+          if (aiResult.isSuccess && aiResult.getOrNull()?.items?.isNotEmpty() == true) {
+            aiResult
           } else {
-            val reason = geminiResult.exceptionOrNull()?.localizedMessage ?: "hasil kosong"
-            fallbackNotice = "Gemini AI gagal ($reason), beralih ke OCR offline."
+            val reason = aiResult.exceptionOrNull()?.localizedMessage ?: "hasil kosong"
+            fallbackNotice = "${aiConfig.activeProviderLabel} gagal ($reason), beralih ke OCR offline."
             ReceiptOcrHelper.scanReceiptFromUri(context, shareableUri)
           }
         } else {
@@ -804,17 +804,17 @@ class BagiRataViewModel : ViewModel() {
     _uiState.update { it.copy(isAutoMatching = true, autoMatchNotice = null) }
     viewModelScope.launch {
       val state = _uiState.value
-      val geminiKey = ApiKeyStore.getGeminiApiKey(context)
+      val aiConfig = ApiKeyStore.getAiConfig(context)
       val baseItems = state.items.map { it.copy(assignedPersonIds = emptySet(), autoMappedFromAudio = false) }
       val matchResult =
         OrderBookMatcher.matchReceiptToOrderBook(
           billItems = baseItems,
           bookedOrders = state.bookedOrders,
           people = state.people,
-          apiKey = geminiKey,
+          aiConfig = aiConfig,
         )
 
-      val modeLabel = if (matchResult.usedAi) "Gemini AI" else "pencocokan lokal"
+      val modeLabel = if (matchResult.usedAi) aiConfig.activeProviderLabel else "pencocokan lokal"
       val splitNote = if (matchResult.splitItemCount > 0) " • ${matchResult.splitItemCount} item dipecah sesuai porsi" else ""
       val unmatchedNote =
         if (matchResult.unmatchedItemCount > 0) " • ${matchResult.unmatchedItemCount} item perlu cek manual" else ""
@@ -1072,13 +1072,13 @@ class BagiRataViewModel : ViewModel() {
     _uiState.update { it.copy(isGeneratingNarratives = true) }
 
     viewModelScope.launch {
-      val apiKey = ApiKeyStore.getGeminiApiKey(context)
+      val aiConfig = ApiKeyStore.getAiConfig(context)
       val generated =
         WhatsAppNarrativeGenerator.generateNarratives(
           summaries = summaries,
           billTitle = state.billTitle,
           mode = state.narrativeMode,
-          apiKey = apiKey,
+          aiConfig = aiConfig,
         )
       _uiState.update { current ->
         if (current.narrativeMode == WhatsAppNarrativeMode.OFF) {

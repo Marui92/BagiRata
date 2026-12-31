@@ -7,6 +7,9 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
+import com.bagirata.app.data.AiConfig
+import com.bagirata.app.data.AiProvider
+import com.bagirata.app.data.OpenRouterClient
 import com.bagirata.app.model.BillExtras
 import com.bagirata.app.model.BillItem
 import java.io.ByteArrayOutputStream
@@ -22,6 +25,9 @@ object GeminiReceiptScanner {
   private const val MODEL = "gemini-3.5-flash-lite"
 
   suspend fun scanReceipt(context: Context, uri: Uri, apiKey: String): Result<ParsedReceipt> =
+    scanReceipt(context, uri, AiConfig(provider = AiProvider.GEMINI, geminiApiKey = apiKey))
+
+  suspend fun scanReceipt(context: Context, uri: Uri, aiConfig: AiConfig): Result<ParsedReceipt> =
     withContext(Dispatchers.IO) {
       runCatching {
         val base64Image =
@@ -35,6 +41,40 @@ object GeminiReceiptScanner {
           Perhatikan format struk 2 baris (mis. baris 1 nama menu, baris 2 '1x @70.000   70.000') -> harga item adalah total per item di sebelah kanan (70000), bukan harga satuan.
           Jangan masukkan Subtotal, Total, Tunai, Kembalian, atau QRIS sebagai item.
           """.trimIndent()
+
+        if (aiConfig.provider == AiProvider.OPENROUTER) {
+          val openRouterPrompt =
+            """
+            $prompt
+
+            Kembalikan HANYA objek JSON valid dengan format persis berikut (tanpa markdown/teks lain):
+            {"merchant": "nama restoran atau kosong", "items": [{"name": "nama menu", "quantity": 1, "total_price": 25000}], "tax": 0, "service": 0, "discount": 0}
+            """.trimIndent()
+
+          val contentParts =
+            JSONArray()
+              .put(JSONObject().put("type", "text").put("text", openRouterPrompt))
+              .put(
+                JSONObject()
+                  .put("type", "image_url")
+                  .put(
+                    "image_url",
+                    JSONObject().put("url", "data:image/jpeg;base64,$base64Image"),
+                  )
+              )
+
+          val jsonText =
+            OpenRouterClient.requestMultimodalJson(
+              apiKey = aiConfig.openRouterApiKey,
+              model = aiConfig.effectiveOpenRouterModel,
+              contentParts = contentParts,
+              temperature = 0.0,
+              readTimeoutMs = 35_000,
+            )
+          return@runCatching parseReceiptJson(jsonText)
+        }
+
+        val apiKey = aiConfig.geminiApiKey
 
         val responseSchema =
           JSONObject().apply {
@@ -138,7 +178,10 @@ object GeminiReceiptScanner {
     val content = candidates.getJSONObject(0).getJSONObject("content")
     val parts = content.getJSONArray("parts")
     val jsonText = parts.getJSONObject(0).getString("text").trim()
+    return parseReceiptJson(jsonText)
+  }
 
+  internal fun parseReceiptJson(jsonText: String): ParsedReceipt {
     val data = JSONObject(jsonText)
     val merchant = data.optString("merchant", "").trim().takeIf { it.isNotBlank() }
     val tax = data.optLong("tax", 0L).coerceAtLeast(0L)

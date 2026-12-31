@@ -62,7 +62,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.bagirata.app.data.ApiKeyStore
+import com.bagirata.app.data.AiConfig
+import com.bagirata.app.data.AiProvider
 import com.bagirata.app.model.WhatsAppNarrativeMode
 import com.bagirata.app.ui.BagiRataUiState
 import com.bagirata.app.ui.theme.BagiRataColors
@@ -80,13 +81,17 @@ fun ProfileScreen(
   onSaveQrisImage: (Uri) -> Unit,
   onClearQrisImage: () -> Unit,
   onGetShareableQrisUri: () -> Uri?,
-  onSaveGeminiApiKey: (String) -> Unit,
+  aiConfig: AiConfig,
+  onSaveAiConfig: (AiConfig) -> Unit,
   onSetDefaultNarrativeMode: (WhatsAppNarrativeMode) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   var showAddAccountDialog by remember { mutableStateOf(false) }
-  var apiKeyInput by remember { mutableStateOf(ApiKeyStore.getGeminiApiKey(context)) }
+  var selectedProvider by remember(aiConfig.provider) { mutableStateOf(aiConfig.provider) }
+  var geminiKeyInput by remember(aiConfig.geminiApiKey) { mutableStateOf(aiConfig.geminiApiKey) }
+  var openRouterKeyInput by remember(aiConfig.openRouterApiKey) { mutableStateOf(aiConfig.openRouterApiKey) }
+  var openRouterModelInput by remember(aiConfig.openRouterModel) { mutableStateOf(aiConfig.effectiveOpenRouterModel) }
 
   val qrisPicker =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -280,7 +285,7 @@ fun ProfileScreen(
       }
     }
 
-    // 3. Pengaturan Gemini AI & Default Narrative Mode
+    // 3. Pengaturan AI (Gemini / OpenRouter) & Default Narrative Mode
     item {
       Card(
         colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
@@ -297,31 +302,109 @@ fun ProfileScreen(
               Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BagiRataColors.SuccessGreen, modifier = Modifier.size(20.dp))
             }
             Column {
-              Text("Gemini AI & Catatan WA", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary)
-              Text("Atur API Key AI dan gaya catatan otomatis di pesan WA", style = MaterialTheme.typography.bodySmall, color = BagiRataColors.TextMuted)
+              Text("Pengaturan AI & Catatan WA", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = BagiRataColors.TextPrimary)
+              Text("Pilih Gemini AI atau OpenRouter untuk scan struk, audio & catatan WA", style = MaterialTheme.typography.bodySmall, color = BagiRataColors.TextMuted)
             }
           }
 
-          OutlinedTextField(
-            value = apiKeyInput,
-            onValueChange = { apiKeyInput = it },
-            label = { Text("Gemini API Key (Google AI Studio)") },
-            placeholder = { Text("AIza...") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth(),
+          Text(
+            text = "Provider AI Aktif:",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = BagiRataColors.TextPrimary,
           )
+
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AiProvider.entries.forEach { provider ->
+              FilterChip(
+                selected = selectedProvider == provider,
+                onClick = { selectedProvider = provider },
+                label = {
+                  Text(
+                    text = provider.displayName,
+                    fontWeight = if (selectedProvider == provider) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
+              )
+            }
+          }
+
+          if (selectedProvider == AiProvider.GEMINI) {
+            OutlinedTextField(
+              value = geminiKeyInput,
+              onValueChange = { geminiKeyInput = it },
+              label = { Text("Gemini API Key (Google AI Studio)") },
+              placeholder = { Text("AIza...") },
+              singleLine = true,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+              text = "Model aktif: gemini-3.5-flash-lite (mendukung foto struk, audio, & teks).",
+              style = MaterialTheme.typography.labelSmall,
+              color = BagiRataColors.TextMuted,
+            )
+          } else {
+            OutlinedTextField(
+              value = openRouterKeyInput,
+              onValueChange = { openRouterKeyInput = it },
+              label = { Text("OpenRouter API Key") },
+              placeholder = { Text("sk-or-v1-...") },
+              singleLine = true,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+              value = openRouterModelInput,
+              onValueChange = { openRouterModelInput = it },
+              label = { Text("Model OpenRouter") },
+              placeholder = { Text(AiConfig.DEFAULT_OPENROUTER_MODEL) },
+              singleLine = true,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth(),
+            )
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              AiConfig.RECOMMENDED_OPENROUTER_MODELS.forEach { modelSlug ->
+                FilterChip(
+                  selected = openRouterModelInput.trim().equals(modelSlug, ignoreCase = true),
+                  onClick = { openRouterModelInput = modelSlug },
+                  label = { Text(modelSlug.substringAfter("/"), style = MaterialTheme.typography.labelSmall) },
+                )
+              }
+            }
+
+            Text(
+              text = "Rekomendasi: google/gemini-2.5-flash-lite atau google/gemini-2.5-flash karena mendukung foto struk, rekaman audio, dan teks sekaligus.",
+              style = MaterialTheme.typography.labelSmall,
+              color = BagiRataColors.TextMuted,
+            )
+          }
 
           Button(
             onClick = {
-              onSaveGeminiApiKey(apiKeyInput)
-              Toast.makeText(context, "Gemini API Key tersimpan", Toast.LENGTH_SHORT).show()
+              val updated =
+                AiConfig(
+                  provider = selectedProvider,
+                  geminiApiKey = geminiKeyInput.trim(),
+                  openRouterApiKey = openRouterKeyInput.trim(),
+                  openRouterModel = openRouterModelInput.trim().ifBlank { AiConfig.DEFAULT_OPENROUTER_MODEL },
+                )
+              onSaveAiConfig(updated)
+              val msg =
+                if (updated.isConfigured) {
+                  "Pengaturan ${updated.activeProviderLabel} tersimpan"
+                } else {
+                  "API Key kosong — aplikasi menggunakan Mode Offline"
+                }
+              Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             },
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Text("Simpan API Key", fontWeight = FontWeight.Bold)
+            Text("Simpan Pengaturan AI", fontWeight = FontWeight.Bold)
           }
 
           Text(

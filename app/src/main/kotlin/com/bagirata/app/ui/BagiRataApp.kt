@@ -74,7 +74,7 @@ fun BagiRataApp(
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
-  var hasGeminiKey by remember { mutableStateOf(ApiKeyStore.getGeminiApiKey(context).isNotBlank()) }
+  var aiConfig by remember { mutableStateOf(ApiKeyStore.getAiConfig(context)) }
 
   LaunchedEffect(Unit) {
     viewModel.initDraftIfNeeded(context)
@@ -226,7 +226,7 @@ fun BagiRataApp(
         MainTab.HOME ->
           ScanBillScreen(
             uiState = uiState,
-            hasGeminiKey = hasGeminiKey,
+            aiConfig = aiConfig,
             onOpenSettings = { viewModel.selectTab(MainTab.PROFILE) },
             onOpenOrderBook = { viewModel.openOrderBook(context) },
             onOpenHistory = { viewModel.selectTab(MainTab.HISTORY) },
@@ -271,9 +271,10 @@ fun BagiRataApp(
             onSaveQrisImage = { uri -> viewModel.saveQrisImage(context, uri) },
             onClearQrisImage = { viewModel.clearQrisImage(context) },
             onGetShareableQrisUri = { viewModel.getShareableQrisUri(context) },
-            onSaveGeminiApiKey = { newKey ->
-              ApiKeyStore.setGeminiApiKey(context, newKey)
-              hasGeminiKey = newKey.trim().isNotBlank()
+            aiConfig = aiConfig,
+            onSaveAiConfig = { newConfig ->
+              ApiKeyStore.saveAiConfig(context, newConfig)
+              aiConfig = ApiKeyStore.getAiConfig(context)
             },
             onSetDefaultNarrativeMode = { mode -> viewModel.setDefaultNarrativeMode(context, mode) },
             modifier = contentModifier,
@@ -298,7 +299,7 @@ fun BagiRataApp(
         SplitStep.ORDER_BOOK ->
           OrderBookScreen(
             uiState = uiState,
-            hasGeminiKey = hasGeminiKey,
+            aiConfig = aiConfig,
             onOpenSettings = { viewModel.selectTab(MainTab.PROFILE) },
             onUpdateBillTitle = { title -> viewModel.updateBillTitle(title, context) },
             onAddPerson = { name, phone -> viewModel.addPerson(name, phone, context) },

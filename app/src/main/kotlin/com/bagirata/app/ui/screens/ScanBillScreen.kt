@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.bagirata.app.R
+import com.bagirata.app.data.AiConfig
 import com.bagirata.app.model.Formatters
 import com.bagirata.app.model.TransactionRecord
 import com.bagirata.app.ui.BagiRataUiState
@@ -72,7 +73,7 @@ import java.io.File
 @Composable
 fun ScanBillScreen(
   uiState: BagiRataUiState,
-  hasGeminiKey: Boolean,
+  aiConfig: AiConfig,
   onOpenSettings: () -> Unit,
   onOpenOrderBook: () -> Unit,
   onOpenHistory: () -> Unit,
@@ -164,11 +165,12 @@ fun ScanBillScreen(
             textAlign = TextAlign.Center,
           )
           // Compact AI engine status pill inside Hero
+          val isAiActive = aiConfig.isConfigured
           Row(
             modifier =
               Modifier
                 .clip(RoundedCornerShape(50))
-                .background(if (hasGeminiKey) BagiRataColors.SuccessBg else BagiRataColors.AmberBg)
+                .background(if (isAiActive) BagiRataColors.SuccessBg else BagiRataColors.AmberBg)
                 .clickable(onClick = onOpenSettings)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -177,14 +179,19 @@ fun ScanBillScreen(
             Icon(
               imageVector = Icons.Default.AutoAwesome,
               contentDescription = null,
-              tint = if (hasGeminiKey) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+              tint = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
               modifier = Modifier.size(14.dp),
             )
             Text(
-              text = if (hasGeminiKey) "Gemini AI Aktif • Ketuk untuk ubah" else "Mode Offline • Aktifkan Gemini AI",
+              text =
+                if (isAiActive) {
+                  "${aiConfig.activeProviderLabel} Aktif • Ketuk untuk ubah"
+                } else {
+                  "Mode Offline • Aktifkan Gemini / OpenRouter"
+                },
               style = MaterialTheme.typography.labelSmall,
               fontWeight = FontWeight.Bold,
-              color = if (hasGeminiKey) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+              color = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
             )
           }
         }

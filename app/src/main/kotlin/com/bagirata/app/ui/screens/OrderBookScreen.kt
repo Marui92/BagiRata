@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.bagirata.app.audio.OfflineSpeechHelper
 import com.bagirata.app.audio.OrderAudioRecorder
+import com.bagirata.app.data.AiConfig
 import com.bagirata.app.model.BookedOrderItem
 import com.bagirata.app.model.Formatters
 import com.bagirata.app.model.FriendCircle
@@ -94,7 +95,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun OrderBookScreen(
   uiState: BagiRataUiState,
-  hasGeminiKey: Boolean,
+  aiConfig: AiConfig,
   onOpenSettings: () -> Unit,
   onUpdateBillTitle: (String) -> Unit,
   onAddPerson: (name: String, phone: String) -> Unit,
@@ -152,7 +153,7 @@ fun OrderBookScreen(
   fun beginRecording() {
     localRecordingError = null
     livePartialTranscript = ""
-    if (hasGeminiKey) {
+    if (aiConfig.isConfigured) {
       audioRecorder
         .start(context)
         .onSuccess { isRecording = true }
@@ -180,7 +181,7 @@ fun OrderBookScreen(
   fun stopRecording() {
     if (!isRecording) return
     isRecording = false
-    if (hasGeminiKey) {
+    if (aiConfig.isConfigured) {
       val file = audioRecorder.stop()
       if (file != null) {
         onAudioRecorded(file)
@@ -281,11 +282,12 @@ fun OrderBookScreen(
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+              val isAiActive = aiConfig.isConfigured
               Row(
                 modifier =
                   Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (hasGeminiKey) BagiRataColors.SuccessBg else BagiRataColors.AmberBg)
+                    .background(if (isAiActive) BagiRataColors.SuccessBg else BagiRataColors.AmberBg)
                     .clickable(onClick = onOpenSettings)
                     .padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -295,12 +297,17 @@ fun OrderBookScreen(
                   Icons.Default.AutoAwesome,
                   contentDescription = null,
                   modifier = Modifier.size(14.dp),
-                  tint = if (hasGeminiKey) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+                  tint = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
                 )
                 Text(
-                  text = if (hasGeminiKey) "Gemini AI Audio (Aktif)" else "Suara Offline • Tap set Gemini Key",
+                  text =
+                    if (isAiActive) {
+                      "${aiConfig.activeProviderLabel} Audio (Aktif)"
+                    } else {
+                      "Suara Offline • Tap set API Key"
+                    },
                   style = MaterialTheme.typography.labelSmall,
-                  color = if (hasGeminiKey) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+                  color = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
                   fontWeight = FontWeight.Bold,
                 )
               }

@@ -1,6 +1,9 @@
 package com.bagirata.app.audio
 
 import android.util.Base64
+import com.bagirata.app.data.AiConfig
+import com.bagirata.app.data.AiProvider
+import com.bagirata.app.data.OpenRouterClient
 import com.bagirata.app.model.ExtractedAudioOrders
 import com.bagirata.app.model.ExtractedOrderEntry
 import java.io.File
@@ -170,6 +173,17 @@ object GeminiOrderExtractor {
     knownPersonNames: List<String>,
     apiKey: String,
   ): Result<ExtractedAudioOrders> =
+    extractOrdersFromAudio(
+      audioFile = audioFile,
+      knownPersonNames = knownPersonNames,
+      aiConfig = AiConfig(provider = AiProvider.GEMINI, geminiApiKey = apiKey),
+    )
+
+  suspend fun extractOrdersFromAudio(
+    audioFile: File,
+    knownPersonNames: List<String>,
+    aiConfig: AiConfig,
+  ): Result<ExtractedAudioOrders> =
     withContext(Dispatchers.IO) {
       runCatching {
         if (!audioFile.exists() || audioFile.length() == 0L) {
@@ -200,6 +214,43 @@ object GeminiOrderExtractor {
           5. Jika seseorang memesan lebih dari 1 porsi untuk dirinya sendiri, set `quantity` sesuai jumlahnya dan `is_shared = false`.
           6. Jika beberapa orang masing-masing memesan menu yang sama (bukan sharing), buat entri terpisah untuk tiap orang.
           """.trimIndent()
+
+        if (aiConfig.provider == AiProvider.OPENROUTER) {
+          val openRouterPrompt =
+            """
+            $prompt
+
+            Kembalikan HANYA objek JSON valid dengan format persis berikut (tanpa markdown/teks lain):
+            {"transcript": "transkrip lengkap", "orders": [{"item_name": "nama menu", "quantity": 1, "person_names": ["nama orang"], "is_shared": false}]}
+            """.trimIndent()
+
+          val audioFormat = audioFile.extension.lowercase().ifBlank { "m4a" }
+          val contentParts =
+            JSONArray()
+              .put(JSONObject().put("type", "text").put("text", openRouterPrompt))
+              .put(
+                JSONObject()
+                  .put("type", "input_audio")
+                  .put(
+                    "input_audio",
+                    JSONObject()
+                      .put("data", base64Audio)
+                      .put("format", audioFormat),
+                  )
+              )
+
+          val jsonText =
+            OpenRouterClient.requestMultimodalJson(
+              apiKey = aiConfig.openRouterApiKey,
+              model = aiConfig.effectiveOpenRouterModel,
+              contentParts = contentParts,
+              temperature = 0.0,
+              readTimeoutMs = 45_000,
+            )
+          return@runCatching parseOrderJson(jsonText)
+        }
+
+        val apiKey = aiConfig.geminiApiKey
 
         val responseSchema =
           JSONObject().apply {
@@ -307,7 +358,10 @@ object GeminiOrderExtractor {
     val content = candidates.getJSONObject(0).getJSONObject("content")
     val parts = content.getJSONArray("parts")
     val jsonText = parts.getJSONObject(0).getString("text").trim()
+    return parseOrderJson(jsonText)
+  }
 
+  internal fun parseOrderJson(jsonText: String): ExtractedAudioOrders {
     val data = JSONObject(jsonText)
     val transcript = data.optString("transcript", "").trim()
     val ordersArr = data.optJSONArray("orders") ?: JSONArray()

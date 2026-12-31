@@ -1,5 +1,8 @@
 package com.bagirata.app.domain
 
+import com.bagirata.app.data.AiConfig
+import com.bagirata.app.data.AiProvider
+import com.bagirata.app.data.OpenRouterClient
 import com.bagirata.app.model.PersonBillSummary
 import com.bagirata.app.model.PersonNarrative
 import com.bagirata.app.model.WhatsAppNarrativeMode
@@ -33,15 +36,30 @@ object WhatsAppNarrativeGenerator {
     mode: WhatsAppNarrativeMode,
     apiKey: String,
     random: Random = Random.Default,
+  ): Map<String, PersonNarrative> =
+    generateNarratives(
+      summaries = summaries,
+      billTitle = billTitle,
+      mode = mode,
+      aiConfig = AiConfig(provider = AiProvider.GEMINI, geminiApiKey = apiKey),
+      random = random,
+    )
+
+  suspend fun generateNarratives(
+    summaries: List<PersonBillSummary>,
+    billTitle: String,
+    mode: WhatsAppNarrativeMode,
+    aiConfig: AiConfig,
+    random: Random = Random.Default,
   ): Map<String, PersonNarrative> {
     if (mode == WhatsAppNarrativeMode.OFF || summaries.isEmpty()) return emptyMap()
 
     val styleByPersonId = assignConcreteStyles(summaries, mode, random)
 
-    if (apiKey.isNotBlank()) {
+    if (aiConfig.isConfigured) {
       val aiNotes =
         runCatching {
-          generateWithGemini(summaries, billTitle, styleByPersonId, apiKey)
+          generateWithAi(summaries, billTitle, styleByPersonId, aiConfig)
         }.getOrNull()
       if (!aiNotes.isNullOrEmpty()) {
         // Fill any missing person with offline fallback so nobody is left blank
@@ -76,11 +94,11 @@ object WhatsAppNarrativeGenerator {
     }.toMap()
   }
 
-  private suspend fun generateWithGemini(
+  private suspend fun generateWithAi(
     summaries: List<PersonBillSummary>,
     billTitle: String,
     styleByPersonId: Map<String, WhatsAppNarrativeMode>,
-    apiKey: String,
+    aiConfig: AiConfig,
   ): Map<String, PersonNarrative> =
     withContext(Dispatchers.IO) {
       val peopleJson =
@@ -122,6 +140,26 @@ object WhatsAppNarrativeGenerator {
         $peopleJson
         """.trimIndent()
 
+      if (aiConfig.provider == AiProvider.OPENROUTER) {
+        val openRouterPrompt =
+          """
+          $prompt
+
+          Kembalikan HANYA objek JSON valid dengan format persis berikut (tanpa markdown/teks lain):
+          {"notes": [{"person_id": "id_peserta", "note": "catatan personal singkat"}]}
+          """.trimIndent()
+        val jsonText =
+          OpenRouterClient.requestTextJson(
+            apiKey = aiConfig.openRouterApiKey,
+            model = aiConfig.effectiveOpenRouterModel,
+            prompt = openRouterPrompt,
+            temperature = 0.7,
+            readTimeoutMs = 25_000,
+          )
+        return@withContext parseNarrativesJson(jsonText, styleByPersonId)
+      }
+
+      val apiKey = aiConfig.geminiApiKey
       val responseSchema =
         JSONObject().apply {
           put("type", "OBJECT")
@@ -209,7 +247,13 @@ object WhatsAppNarrativeGenerator {
     val content = candidates.getJSONObject(0).getJSONObject("content")
     val parts = content.getJSONArray("parts")
     val jsonText = parts.getJSONObject(0).getString("text").trim()
+    return parseNarrativesJson(jsonText, styleByPersonId)
+  }
 
+  internal fun parseNarrativesJson(
+    jsonText: String,
+    styleByPersonId: Map<String, WhatsAppNarrativeMode>,
+  ): Map<String, PersonNarrative> {
     val data = JSONObject(jsonText)
     val notesArr = data.optJSONArray("notes") ?: JSONArray()
     val result = mutableMapOf<String, PersonNarrative>()

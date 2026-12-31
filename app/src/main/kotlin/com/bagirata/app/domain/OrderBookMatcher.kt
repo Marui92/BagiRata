@@ -1,5 +1,8 @@
 package com.bagirata.app.domain
 
+import com.bagirata.app.data.AiConfig
+import com.bagirata.app.data.AiProvider
+import com.bagirata.app.data.OpenRouterClient
 import com.bagirata.app.model.AutoMatchResult
 import com.bagirata.app.model.BillItem
 import com.bagirata.app.model.BookedOrderItem
@@ -35,6 +38,19 @@ object OrderBookMatcher {
     bookedOrders: List<BookedOrderItem>,
     people: List<Person>,
     apiKey: String,
+  ): AutoMatchResult =
+    matchReceiptToOrderBook(
+      billItems = billItems,
+      bookedOrders = bookedOrders,
+      people = people,
+      aiConfig = AiConfig(provider = AiProvider.GEMINI, geminiApiKey = apiKey),
+    )
+
+  suspend fun matchReceiptToOrderBook(
+    billItems: List<BillItem>,
+    bookedOrders: List<BookedOrderItem>,
+    people: List<Person>,
+    aiConfig: AiConfig,
   ): AutoMatchResult {
     if (billItems.isEmpty() || bookedOrders.isEmpty() || people.isEmpty()) {
       return AutoMatchResult(
@@ -46,10 +62,10 @@ object OrderBookMatcher {
       )
     }
 
-    if (apiKey.isNotBlank()) {
+    if (aiConfig.isConfigured) {
       val aiResult =
         runCatching {
-          matchWithGemini(billItems, bookedOrders, people, apiKey)
+          matchWithAi(billItems, bookedOrders, people, aiConfig)
         }.getOrNull()
       if (aiResult != null) {
         return aiResult
@@ -59,11 +75,11 @@ object OrderBookMatcher {
     return matchOffline(billItems, bookedOrders, people)
   }
 
-  private suspend fun matchWithGemini(
+  private suspend fun matchWithAi(
     billItems: List<BillItem>,
     bookedOrders: List<BookedOrderItem>,
     people: List<Person>,
-    apiKey: String,
+    aiConfig: AiConfig,
   ): AutoMatchResult =
     withContext(Dispatchers.IO) {
       val peopleById = people.associateBy { it.id }
@@ -123,6 +139,29 @@ object OrderBookMatcher {
         $bookedJson
         """.trimIndent()
 
+      val validPersonIds = people.map { it.id }.toSet()
+
+      if (aiConfig.provider == AiProvider.OPENROUTER) {
+        val openRouterPrompt =
+          """
+          $prompt
+
+          Kembalikan HANYA objek JSON valid dengan format persis berikut (tanpa markdown/teks lain):
+          {"matches": [{"bill_index": 0, "allocations": [{"person_ids": ["id_1"], "quantity": 1, "is_shared": false}]}]}
+          """.trimIndent()
+        val jsonText =
+          OpenRouterClient.requestTextJson(
+            apiKey = aiConfig.openRouterApiKey,
+            model = aiConfig.effectiveOpenRouterModel,
+            prompt = openRouterPrompt,
+            temperature = 0.0,
+            readTimeoutMs = 25_000,
+          )
+        val allocationsByIndex = parseMatchJson(jsonText, validPersonIds)
+        return@withContext applyAllocationsToBillItems(billItems, allocationsByIndex, usedAi = true)
+      }
+
+      val apiKey = aiConfig.geminiApiKey
       val responseSchema =
         JSONObject().apply {
           put("type", "OBJECT")
@@ -224,7 +263,6 @@ object OrderBookMatcher {
         error("Gemini match HTTP $statusCode")
       }
 
-      val validPersonIds = people.map { it.id }.toSet()
       val allocationsByIndex = parseGeminiMatchResponse(responseText, validPersonIds)
       applyAllocationsToBillItems(billItems, allocationsByIndex, usedAi = true)
     }
@@ -238,7 +276,13 @@ object OrderBookMatcher {
     val content = candidates.getJSONObject(0).getJSONObject("content")
     val parts = content.getJSONArray("parts")
     val jsonText = parts.getJSONObject(0).getString("text").trim()
+    return parseMatchJson(jsonText, validPersonIds)
+  }
 
+  internal fun parseMatchJson(
+    jsonText: String,
+    validPersonIds: Set<String>,
+  ): Map<Int, List<ItemAllocation>> {
     val data = JSONObject(jsonText)
     val matchesArr = data.optJSONArray("matches") ?: JSONArray()
     val result = mutableMapOf<Int, MutableList<ItemAllocation>>()
