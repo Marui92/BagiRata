@@ -1807,6 +1807,28 @@ class BagiRataViewModel : ViewModel() {
     }
   }
 
+  fun finishTransaction(context: Context, openHistory: Boolean) {
+    saveCurrentTransactionToHistory(context)
+    OrderBookStore.clearSession(context)
+    val s = _uiState.value
+    lastNarrativeSignature = null
+    _uiState.value =
+      BagiRataUiState(
+        selectedTab = if (openHistory) MainTab.HISTORY else MainTab.HOME,
+        currentStep = SplitStep.SCAN,
+        narrativeMode = s.defaultNarrativeMode,
+        defaultNarrativeMode = s.defaultNarrativeMode,
+        transactionHistory = s.transactionHistory,
+        paymentProfile = s.paymentProfile,
+        friendCircles = s.friendCircles,
+        tripSession = s.tripSession,
+        authSession = s.authSession,
+        aiConfig = s.aiConfig,
+        showAuthScreen = false,
+        hasEnteredGuestSession = s.hasEnteredGuestSession,
+      )
+  }
+
   fun resetAll(context: Context? = null) {
     if (context != null) {
       OrderBookStore.clearSession(context)

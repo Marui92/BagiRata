@@ -389,6 +389,7 @@ fun BagiRataApp(
             onEnsureNarratives = { force -> viewModel.ensureNarrativesGenerated(context, forceRegenerate = force) },
             onSelectNarrativeMode = { mode -> viewModel.setNarrativeMode(context, mode) },
             onCreateSharedBill = { viewModel.createOrUpdateSharedBill(context) },
+            onFinishTransaction = { openHistory -> viewModel.finishTransaction(context, openHistory) },
             onResetAll = { viewModel.resetAll(context) },
             modifier = contentModifier,
           )

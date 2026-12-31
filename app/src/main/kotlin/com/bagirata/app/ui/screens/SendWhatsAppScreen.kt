@@ -95,13 +95,16 @@ fun SendWhatsAppScreen(
   onEnsureNarratives: (forceRegenerate: Boolean) -> Unit,
   onSelectNarrativeMode: (WhatsAppNarrativeMode) -> Unit,
   onCreateSharedBill: () -> Unit,
+  onFinishTransaction: (openHistory: Boolean) -> Unit,
   onResetAll: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   val summaries = uiState.summaries
+  val allPaid = summaries.isNotEmpty() && uiState.paidCount == summaries.size
   var linkingPerson by remember { mutableStateOf<Person?>(null) }
   var pendingResendTarget by remember { mutableStateOf<Pair<PersonBillSummary, String>?>(null) }
+  var showFinishDialog by remember { mutableStateOf(false) }
 
   LaunchedEffect(summaries.size, uiState.narrativeMode) {
     if (uiState.narrativeMode != WhatsAppNarrativeMode.OFF && summaries.isNotEmpty()) {
@@ -143,7 +146,6 @@ fun SendWhatsAppScreen(
     ) {
       // Header Summary Card with Sent & Paid Progress
       item {
-        val allPaid = summaries.isNotEmpty() && uiState.paidCount == summaries.size
         Box(
           modifier =
             Modifier
@@ -205,6 +207,58 @@ fun SendWhatsAppScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFFBAE6FD),
               )
+            }
+          }
+        }
+      }
+
+      // Celebratory completion banner when all participants are marked Lunas
+      if (allPaid) {
+        item {
+          Card(
+            colors = CardDefaults.cardColors(containerColor = BagiRataColors.SuccessBg),
+            border = BorderStroke(1.5.dp, BagiRataColors.SuccessGreen.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier.padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Default.CheckCircle,
+                  contentDescription = null,
+                  tint = BagiRataColors.SuccessGreen,
+                  modifier = Modifier.size(28.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = "Semua Peserta Sudah Lunas! 🎉",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF14532D),
+                  )
+                  Text(
+                    text = "Total ${Formatters.formatRupiah(uiState.billGrandTotal)} sudah beres & tersimpan di Riwayat.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF166534),
+                  )
+                }
+              }
+              Button(
+                onClick = { showFinishDialog = true },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.SuccessGreen, contentColor = Color.White),
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+              ) {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Selesaikan & Tutup Transaksi", fontWeight = FontWeight.Bold)
+              }
             }
           }
         }
@@ -606,62 +660,143 @@ fun SendWhatsAppScreen(
       }
     }
 
-    // Bottom Actions: Visual Receipt Card Share + Text Share + New Scan
+    // Bottom Actions: Clear Selesai CTA + Compact Share Actions
     Column(
       modifier = Modifier.fillMaxWidth().padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Button(
-        onClick = {
-          val cardUri =
-            ReceiptCardRenderer.renderSummaryCardUri(
-              context = context,
-              billTitle = uiState.billTitle,
-              summaries = summaries,
-              extras = uiState.extras,
-              grandTotal = uiState.billGrandTotal,
-              paymentProfile = uiState.paymentProfile,
-            )
-          val groupText = BillCalculator.buildGroupSummaryMessage(summaries, uiState.billTitle, uiState.paymentProfile)
-          WhatsAppSender.shareSummary(context, groupText, cardUri ?: uiState.scannedImageUri)
-        },
+        onClick = { showFinishDialog = true },
         shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
-        modifier = Modifier.fillMaxWidth().height(50.dp),
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = if (allPaid) BagiRataColors.SuccessGreen else BagiRataColors.EmeraldPrimary,
+            contentColor = Color.White,
+          ),
+        modifier = Modifier.fillMaxWidth().height(52.dp),
       ) {
-        Icon(Icons.Default.Image, contentDescription = null)
+        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text("Bagikan Kartu Gambar ke Grup", fontWeight = FontWeight.Bold)
+        Text(
+          text = if (allPaid) "Selesai & Tutup Transaksi" else "Selesai & Simpan ke Riwayat",
+          fontWeight = FontWeight.Bold,
+        )
       }
 
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+          onClick = {
+            val cardUri =
+              ReceiptCardRenderer.renderSummaryCardUri(
+                context = context,
+                billTitle = uiState.billTitle,
+                summaries = summaries,
+                extras = uiState.extras,
+                grandTotal = uiState.billGrandTotal,
+                paymentProfile = uiState.paymentProfile,
+              )
+            val groupText = BillCalculator.buildGroupSummaryMessage(summaries, uiState.billTitle, uiState.paymentProfile)
+            WhatsAppSender.shareSummary(context, groupText, cardUri ?: uiState.scannedImageUri)
+          },
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f)),
+          modifier = Modifier.weight(1f).height(46.dp),
+        ) {
+          Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Kartu Gambar", fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+
         OutlinedButton(
           onClick = {
             val groupText = BillCalculator.buildGroupSummaryMessage(summaries, uiState.billTitle, uiState.paymentProfile)
             WhatsAppSender.shareSummary(context, groupText, uiState.scannedImageUri)
           },
           shape = RoundedCornerShape(14.dp),
-          border = BorderStroke(1.dp, BagiRataColors.EmeraldPrimary.copy(alpha = 0.45f)),
-          modifier = Modifier.weight(1f).height(46.dp),
-        ) {
-          Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Share Teks", fontWeight = FontWeight.SemiBold)
-        }
-
-        OutlinedButton(
-          onClick = onResetAll,
-          shape = RoundedCornerShape(14.dp),
           border = BorderStroke(1.dp, BagiRataColors.BorderSubtle),
           colors = ButtonDefaults.outlinedButtonColors(contentColor = BagiRataColors.TextPrimary),
           modifier = Modifier.weight(1f).height(46.dp),
         ) {
-          Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+          Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Struk Baru")
+          Text("Share Teks", fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
       }
     }
+  }
+
+  if (showFinishDialog) {
+    AlertDialog(
+      onDismissRequest = { showFinishDialog = false },
+      containerColor = BagiRataColors.SurfaceCard,
+      title = {
+        Text(
+          text = if (allPaid) "Transaksi Selesai! 🎉" else "Simpan & Tutup Sesi?",
+          fontWeight = FontWeight.ExtraBold,
+          color = BagiRataColors.TextPrimary,
+        )
+      },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = uiState.billTitle.ifBlank { "Split Bill BagiRata" },
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = BagiRataColors.EmeraldPrimary,
+          )
+          Text(
+            text =
+              "• Total Tagihan: ${Formatters.formatRupiah(uiState.billGrandTotal)}\n" +
+                "• Terkirim WA: ${uiState.sentCount}/${summaries.size} orang\n" +
+                "• Status Lunas: ${uiState.paidCount}/${summaries.size} orang",
+            style = MaterialTheme.typography.bodySmall,
+            color = BagiRataColors.TextPrimary,
+          )
+          Text(
+            text =
+              if (allPaid) {
+                "Semua peserta sudah lunas! Transaksi otomatis tersimpan di tab Riwayat dan disinkronkan ke Cloud."
+              } else {
+                "Transaksi tetap tersimpan aman di tab Riwayat. Anda bisa membukanya lagi kapan saja untuk menandai peserta lain yang sudah transfer."
+              },
+            style = MaterialTheme.typography.bodySmall,
+            color = BagiRataColors.TextMuted,
+          )
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            showFinishDialog = false
+            Toast.makeText(context, "Transaksi tersimpan di Riwayat ✓", Toast.LENGTH_SHORT).show()
+            onFinishTransaction(true)
+          },
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = if (allPaid) BagiRataColors.SuccessGreen else BagiRataColors.EmeraldPrimary,
+              contentColor = Color.White,
+            ),
+        ) {
+          Text("Lihat Riwayat", fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          TextButton(onClick = { showFinishDialog = false }) {
+            Text("Batal")
+          }
+          TextButton(
+            onClick = {
+              showFinishDialog = false
+              Toast.makeText(context, "Transaksi tersimpan di Riwayat ✓", Toast.LENGTH_SHORT).show()
+              onFinishTransaction(false)
+            }
+          ) {
+            Text("Ke Beranda", fontWeight = FontWeight.Bold)
+          }
+        }
+      },
+    )
   }
 
   linkingPerson?.let { person ->
