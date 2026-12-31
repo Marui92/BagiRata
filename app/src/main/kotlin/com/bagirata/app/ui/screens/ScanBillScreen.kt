@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,6 +72,7 @@ import com.bagirata.app.ui.BagiRataUiState
 import com.bagirata.app.ui.theme.BagiRataColors
 import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScanBillScreen(
   uiState: BagiRataUiState,
@@ -178,9 +181,9 @@ fun ScanBillScreen(
                 "Mode Offline • Aktifkan AI"
             }
 
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             Row(
               modifier =
@@ -203,6 +206,8 @@ fun ScanBillScreen(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+                maxLines = 1,
+                softWrap = false,
               )
             }
 
@@ -213,7 +218,7 @@ fun ScanBillScreen(
                     .clip(RoundedCornerShape(50))
                     .background(BagiRataColors.EmeraldDeep)
                     .clickable(onClick = onOpenAuth)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Text(
@@ -221,6 +226,8 @@ fun ScanBillScreen(
                   style = MaterialTheme.typography.labelSmall,
                   fontWeight = FontWeight.Bold,
                   color = BagiRataColors.EmeraldPrimary,
+                  maxLines = 1,
+                  softWrap = false,
                 )
               }
             }

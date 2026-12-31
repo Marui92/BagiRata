@@ -114,7 +114,8 @@ data class BagiRataUiState(
   // Authentication, Cloud Sync & AI Provider config
   val authSession: AuthSession = AuthSession(),
   val aiConfig: AiConfig = AiConfig(),
-  val showAuthScreen: Boolean = false,
+  val showAuthScreen: Boolean = true,
+  val hasEnteredGuestSession: Boolean = false,
   val isAuthLoading: Boolean = false,
   val authError: String? = null,
   val isSyncing: Boolean = false,
@@ -188,7 +189,7 @@ class BagiRataViewModel : ViewModel() {
         defaultNarrativeMode = defaultMode,
         authSession = authSession,
         aiConfig = aiConfig,
-        showAuthScreen = !authSession.isLoggedIn && !authSession.hasDismissedAuthPrompt,
+        showAuthScreen = !authSession.isLoggedIn,
       )
     }
 
@@ -208,6 +209,7 @@ class BagiRataViewModel : ViewModel() {
     _uiState.update {
       it.copy(
         showAuthScreen = false,
+        hasEnteredGuestSession = true,
         authError = null,
         authSession = it.authSession.copy(hasDismissedAuthPrompt = true),
       )
@@ -308,6 +310,8 @@ class BagiRataViewModel : ViewModel() {
       it.copy(
         authSession = AuthStore.loadSession(context),
         aiConfig = ApiKeyStore.getAiConfig(context),
+        showAuthScreen = true,
+        hasEnteredGuestSession = false,
         syncMessage = null,
       )
     }
@@ -1424,6 +1428,8 @@ class BagiRataViewModel : ViewModel() {
         tripSession = s.tripSession,
         authSession = s.authSession,
         aiConfig = s.aiConfig,
+        showAuthScreen = false,
+        hasEnteredGuestSession = s.hasEnteredGuestSession,
       )
   }
 }

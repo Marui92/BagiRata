@@ -80,7 +80,7 @@ fun BagiRataApp(
   }
 
   if (uiState.showAuthScreen) {
-    BackHandler(enabled = uiState.authSession.hasDismissedAuthPrompt) {
+    BackHandler(enabled = uiState.hasEnteredGuestSession) {
       viewModel.continueAsGuest(context)
     }
     AuthScreen(
