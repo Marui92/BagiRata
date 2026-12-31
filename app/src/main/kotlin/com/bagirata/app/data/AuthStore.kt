@@ -27,7 +27,7 @@ data class AuthSession(
   val user: AuthUser? = null,
   val quota: CloudAiQuota? = null,
   val backendUrl: String = DEFAULT_BACKEND_URL,
-  val googleWebClientId: String = "",
+  val googleWebClientId: String = DEFAULT_GOOGLE_WEB_CLIENT_ID,
   val lastSyncedAt: String? = null,
   val hasDismissedAuthPrompt: Boolean = false,
 ) {
@@ -37,8 +37,13 @@ data class AuthSession(
   val effectiveBackendUrl: String
     get() = backendUrl.trim().trimEnd('/').ifBlank { DEFAULT_BACKEND_URL }
 
+  val effectiveGoogleWebClientId: String
+    get() = googleWebClientId.trim().ifBlank { DEFAULT_GOOGLE_WEB_CLIENT_ID }
+
   companion object {
     const val DEFAULT_BACKEND_URL = "https://bagirata-kappa.vercel.app"
+    const val DEFAULT_GOOGLE_WEB_CLIENT_ID =
+      "574050803709-jedb13e7m642f4egaeoouh6p53g140n3.apps.googleusercontent.com"
   }
 }
 
@@ -63,7 +68,12 @@ object AuthStore {
         ?.trim()
         .orEmpty()
         .ifBlank { AuthSession.DEFAULT_BACKEND_URL }
-    val googleClientId = prefs.getString(KEY_GOOGLE_WEB_CLIENT_ID, "")?.trim().orEmpty()
+    val googleClientId =
+      prefs
+        .getString(KEY_GOOGLE_WEB_CLIENT_ID, AuthSession.DEFAULT_GOOGLE_WEB_CLIENT_ID)
+        ?.trim()
+        .orEmpty()
+        .ifBlank { AuthSession.DEFAULT_GOOGLE_WEB_CLIENT_ID }
     val lastSyncedAt = prefs.getString(KEY_LAST_SYNCED_AT, null)?.takeIf { it.isNotBlank() }
     val dismissed = prefs.getBoolean(KEY_DISMISSED_AUTH_PROMPT, false)
 

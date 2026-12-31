@@ -261,7 +261,7 @@ fun AuthScreen(
                 val res =
                   GoogleSignInHelper.requestGoogleIdToken(
                     context = context,
-                    webClientId = uiState.authSession.googleWebClientId,
+                    webClientId = uiState.authSession.effectiveGoogleWebClientId,
                   )
                 isGoogleBusy = false
                 res
