@@ -1,4 +1,6 @@
 :root {
+  --font-sans: "Plus Jakarta Sans";
+  --font-mono: "JetBrains Mono";
   --bg: #f4f7fb;
   --surface: #ffffff;
   --surface-soft: #f8fafc;
