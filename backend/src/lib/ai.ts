@@ -1,0 +1,218 @@
+export interface ServerAiInfo {
+  ready: boolean;
+  provider: "openrouter" | "gemini" | "none";
+  model: string;
+}
+
+const DEFAULT_OPENROUTER_MODEL = "google/gemini-2.5-flash-lite";
+const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite";
+
+export function getActiveServerAiInfo(): ServerAiInfo {
+  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (openRouterKey) {
+    return {
+      ready: true,
+      provider: "openrouter",
+      model: process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL,
+    };
+  }
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    return {
+      ready: true,
+      provider: "gemini",
+      model: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
+    };
+  }
+  return { ready: false, provider: "none", model: "" };
+}
+
+export function stripJsonCodeFence(raw: string): string {
+  let text = raw.trim();
+  const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (fenceMatch && fenceMatch[1]) {
+    text = fenceMatch[1].trim();
+  }
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    return text.slice(start, end + 1).trim();
+  }
+  return text;
+}
+
+export interface AiCompletionRequest {
+  prompt: string;
+  temperature?: number;
+  imageBase64?: string;
+  imageMimeType?: string;
+  audioBase64?: string;
+  audioFormat?: string;
+}
+
+export async function callServerAiJson<T = Record<string, unknown>>(
+  req: AiCompletionRequest
+): Promise<T> {
+  const info = getActiveServerAiInfo();
+  if (!info.ready) {
+    throw new Error("AI server belum dikonfigurasi (set OPENROUTER_API_KEY atau GEMINI_API_KEY di Vercel).");
+  }
+
+  const rawJsonText =
+    info.provider === "openrouter"
+      ? await callOpenRouter(req, process.env.OPENROUTER_API_KEY!.trim(), info.model)
+      : await callGemini(req, process.env.GEMINI_API_KEY!.trim(), info.model);
+
+  const cleaned = stripJsonCodeFence(rawJsonText);
+  return JSON.parse(cleaned) as T;
+}
+
+async function callOpenRouter(
+  req: AiCompletionRequest,
+  apiKey: string,
+  model: string
+): Promise<string> {
+  const contentParts: Array<Record<string, unknown>> = [
+    { type: "text", text: req.prompt },
+  ];
+
+  if (req.imageBase64) {
+    const mime = req.imageMimeType || "image/jpeg";
+    contentParts.push({
+      type: "image_url",
+      image_url: { url: `data:${mime};base64,${req.imageBase64}` },
+    });
+  }
+
+  if (req.audioBase64) {
+    contentParts.push({
+      type: "input_audio",
+      input_audio: {
+        data: req.audioBase64,
+        format: (req.audioFormat || "m4a").toLowerCase(),
+      },
+    });
+  }
+
+  const messageContent = contentParts.length === 1 ? req.prompt : contentParts;
+
+  const doPost = async (withJsonFormat: boolean) => {
+    const body: Record<string, unknown> = {
+      model,
+      temperature: req.temperature ?? 0,
+      messages: [{ role: "user", content: messageContent }],
+    };
+    if (withJsonFormat) {
+      body.response_format = { type: "json_object" };
+    }
+
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+        "HTTP-Referer": "https://bagirata.app",
+        "X-Title": "BagiRata",
+      },
+      body: JSON.stringify(body),
+    });
+
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, text };
+  };
+
+  let attempt = await doPost(true);
+  if (!attempt.ok && attempt.status === 400 && /response_format/i.test(attempt.text)) {
+    attempt = await doPost(false);
+  }
+
+  if (!attempt.ok) {
+    let errMsg = `HTTP ${attempt.status}`;
+    try {
+      const parsed = JSON.parse(attempt.text) as { error?: { message?: string } };
+      if (parsed.error?.message) errMsg = parsed.error.message;
+    } catch {
+      // keep HTTP status
+    }
+    throw new Error(`OpenRouter API error: ${errMsg}`);
+  }
+
+  const data = JSON.parse(attempt.text) as {
+    choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
+  };
+  const content = data.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => part.text ?? "").join("");
+  }
+  throw new Error("Respons OpenRouter kosong.");
+}
+
+async function callGemini(
+  req: AiCompletionRequest,
+  apiKey: string,
+  model: string
+): Promise<string> {
+  const parts: Array<Record<string, unknown>> = [{ text: req.prompt }];
+
+  if (req.imageBase64) {
+    parts.push({
+      inline_data: {
+        mime_type: req.imageMimeType || "image/jpeg",
+        data: req.imageBase64,
+      },
+    });
+  }
+
+  if (req.audioBase64) {
+    const format = (req.audioFormat || "m4a").toLowerCase();
+    const mimeType =
+      format === "wav"
+        ? "audio/wav"
+        : format === "mp3"
+          ? "audio/mpeg"
+          : format === "ogg"
+            ? "audio/ogg"
+            : "audio/mp4";
+    parts.push({
+      inline_data: {
+        mime_type: mimeType,
+        data: req.audioBase64,
+      },
+    });
+  }
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts }],
+        generationConfig: {
+          temperature: req.temperature ?? 0,
+          responseMimeType: "application/json",
+        },
+      }),
+    }
+  );
+
+  const text = await res.text();
+  if (!res.ok) {
+    let errMsg = `HTTP ${res.status}`;
+    try {
+      const parsed = JSON.parse(text) as { error?: { message?: string } };
+      if (parsed.error?.message) errMsg = parsed.error.message;
+    } catch {
+      // keep HTTP status
+    }
+    throw new Error(`Gemini API error: ${errMsg}`);
+  }
+
+  const data = JSON.parse(text) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const out = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!out) throw new Error("Respons Gemini kosong.");
+  return out;
+}

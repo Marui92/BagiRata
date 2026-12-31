@@ -74,6 +74,7 @@ import java.io.File
 fun ScanBillScreen(
   uiState: BagiRataUiState,
   aiConfig: AiConfig,
+  onOpenAuth: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenOrderBook: () -> Unit,
   onOpenHistory: () -> Unit,
@@ -164,35 +165,65 @@ fun ScanBillScreen(
             color = BagiRataColors.TextMuted,
             textAlign = TextAlign.Center,
           )
-          // Compact AI engine status pill inside Hero
+          // Compact AI engine & account status pills inside Hero
           val isAiActive = aiConfig.isConfigured
+          val quota = uiState.authSession.quota
+          val aiPillText =
+            when {
+              isAiActive && aiConfig.provider == com.bagirata.app.data.AiProvider.CLOUD && quota != null ->
+                "Cloud AI Aktif (${quota.remaining}/${quota.limit}) • Ubah"
+              isAiActive ->
+                "${aiConfig.activeProviderLabel} Aktif • Ketuk untuk ubah"
+              else ->
+                "Mode Offline • Aktifkan AI"
+            }
+
           Row(
-            modifier =
-              Modifier
-                .clip(RoundedCornerShape(50))
-                .background(if (isAiActive) BagiRataColors.SuccessBg else BagiRataColors.AmberBg)
-                .clickable(onClick = onOpenSettings)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Icon(
-              imageVector = Icons.Default.AutoAwesome,
-              contentDescription = null,
-              tint = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
-              modifier = Modifier.size(14.dp),
-            )
-            Text(
-              text =
-                if (isAiActive) {
-                  "${aiConfig.activeProviderLabel} Aktif • Ketuk untuk ubah"
-                } else {
-                  "Mode Offline • Aktifkan Gemini / OpenRouter"
-                },
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.Bold,
-              color = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
-            )
+            Row(
+              modifier =
+                Modifier
+                  .clip(RoundedCornerShape(50))
+                  .background(if (isAiActive) BagiRataColors.SuccessBg else BagiRataColors.AmberBg)
+                  .clickable(onClick = onOpenSettings)
+                  .padding(horizontal = 12.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                text = aiPillText,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (isAiActive) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+              )
+            }
+
+            if (!uiState.authSession.isLoggedIn) {
+              Row(
+                modifier =
+                  Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(BagiRataColors.EmeraldDeep)
+                    .clickable(onClick = onOpenAuth)
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "Masuk / Sync",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = BagiRataColors.EmeraldPrimary,
+                )
+              }
+            }
           }
         }
       }

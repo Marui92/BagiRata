@@ -27,20 +27,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -83,6 +90,10 @@ fun ProfileScreen(
   onGetShareableQrisUri: () -> Uri?,
   aiConfig: AiConfig,
   onSaveAiConfig: (AiConfig) -> Unit,
+  onOpenAuth: () -> Unit,
+  onSyncNow: () -> Unit,
+  onLogout: () -> Unit,
+  onSaveServerSettings: (backendUrl: String, googleWebClientId: String) -> Unit,
   onSetDefaultNarrativeMode: (WhatsAppNarrativeMode) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -92,6 +103,9 @@ fun ProfileScreen(
   var geminiKeyInput by remember(aiConfig.geminiApiKey) { mutableStateOf(aiConfig.geminiApiKey) }
   var openRouterKeyInput by remember(aiConfig.openRouterApiKey) { mutableStateOf(aiConfig.openRouterApiKey) }
   var openRouterModelInput by remember(aiConfig.openRouterModel) { mutableStateOf(aiConfig.effectiveOpenRouterModel) }
+  var showServerSettings by remember { mutableStateOf(false) }
+  var backendUrlInput by remember(uiState.authSession.backendUrl) { mutableStateOf(uiState.authSession.effectiveBackendUrl) }
+  var googleClientIdInput by remember(uiState.authSession.googleWebClientId) { mutableStateOf(uiState.authSession.googleWebClientId) }
 
   val qrisPicker =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -110,6 +124,159 @@ fun ProfileScreen(
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
+    // 0. Akun, Cloud Sync & Kuota AI
+    item {
+      val session = uiState.authSession
+      val user = session.user
+      Card(
+        colors = CardDefaults.cardColors(containerColor = BagiRataColors.SurfaceCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Box(
+              modifier = Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(BagiRataColors.EmeraldDeep),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = if (user != null) Icons.Default.CloudDone else Icons.Default.AccountCircle,
+                contentDescription = null,
+                tint = BagiRataColors.EmeraldPrimary,
+                modifier = Modifier.size(24.dp),
+              )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = user?.name ?: "Mode Tamu (Guest)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = BagiRataColors.TextPrimary,
+              )
+              Text(
+                text = user?.email ?: "Masuk untuk Cloud Sync & kuota AI gratis",
+                style = MaterialTheme.typography.bodySmall,
+                color = BagiRataColors.TextMuted,
+              )
+            }
+            if (user != null) {
+              Box(
+                modifier =
+                  Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(BagiRataColors.SuccessBg)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+              ) {
+                Text(
+                  text = user.plan.uppercase(),
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = BagiRataColors.SuccessGreen,
+                )
+              }
+            }
+          }
+
+          if (user == null) {
+            Button(
+              onClick = onOpenAuth,
+              shape = RoundedCornerShape(14.dp),
+              colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text("Masuk / Daftar Akun BagiRata", fontWeight = FontWeight.Bold)
+            }
+          } else {
+            val quota = session.quota
+            if (quota != null) {
+              val progress = (quota.used.toFloat() / quota.limit.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+              Column(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(BagiRataColors.SurfaceElevated)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = "Kuota Cloud AI Harian",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BagiRataColors.TextPrimary,
+                  )
+                  Text(
+                    text = "${quota.remaining} / ${quota.limit} tersisa",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (quota.remaining > 0) BagiRataColors.SuccessGreen else BagiRataColors.ErrorSoft,
+                  )
+                }
+                LinearProgressIndicator(
+                  progress = { progress },
+                  modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)),
+                  color = if (quota.remaining > 0) BagiRataColors.EmeraldPrimary else BagiRataColors.ErrorSoft,
+                  trackColor = BagiRataColors.BorderSubtle,
+                )
+              }
+            }
+
+            if (!uiState.syncMessage.isNullOrBlank()) {
+              Text(
+                text = uiState.syncMessage,
+                style = MaterialTheme.typography.labelSmall,
+                color = BagiRataColors.EmeraldPrimary,
+                fontWeight = FontWeight.SemiBold,
+              )
+            } else if (!session.lastSyncedAt.isNullOrBlank()) {
+              Text(
+                text = "Terakhir sinkron: ${session.lastSyncedAt.take(19).replace('T', ' ')}",
+                style = MaterialTheme.typography.labelSmall,
+                color = BagiRataColors.TextMuted,
+              )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Button(
+                onClick = onSyncNow,
+                enabled = !uiState.isSyncing,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = BagiRataColors.EmeraldPrimary, contentColor = Color.White),
+                modifier = Modifier.weight(1f),
+              ) {
+                if (uiState.isSyncing) {
+                  CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text("Menyinkronkan...", fontWeight = FontWeight.Bold)
+                } else {
+                  Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text("Sinkronkan", fontWeight = FontWeight.Bold)
+                }
+              }
+              OutlinedButton(
+                onClick = onLogout,
+                shape = RoundedCornerShape(12.dp),
+              ) {
+                Icon(Icons.Default.Logout, contentDescription = "Keluar", tint = BagiRataColors.ErrorSoft, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Keluar", color = BagiRataColors.ErrorSoft, fontWeight = FontWeight.SemiBold)
+              }
+            }
+          }
+        }
+      }
+    }
+
     // 1. Rekening & E-Wallet Penerima
     item {
       Card(
@@ -314,7 +481,7 @@ fun ProfileScreen(
             color = BagiRataColors.TextPrimary,
           )
 
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             AiProvider.entries.forEach { provider ->
               FilterChip(
                 selected = selectedProvider == provider,
@@ -329,7 +496,21 @@ fun ProfileScreen(
             }
           }
 
-          if (selectedProvider == AiProvider.GEMINI) {
+          if (selectedProvider == AiProvider.CLOUD) {
+            if (uiState.authSession.isLoggedIn) {
+              Text(
+                text = "Menggunakan server BagiRata Cloud (Vercel) dengan kuota harian Anda — tidak perlu mengisi API Key pribadi.",
+                style = MaterialTheme.typography.bodySmall,
+                color = BagiRataColors.TextMuted,
+              )
+            } else {
+              Text(
+                text = "Masuk ke akun BagiRata di bagian atas untuk menggunakan BagiRata Cloud AI tanpa API Key pribadi.",
+                style = MaterialTheme.typography.bodySmall,
+                color = BagiRataColors.AmberWarn,
+              )
+            }
+          } else if (selectedProvider == AiProvider.GEMINI) {
             OutlinedTextField(
               value = geminiKeyInput,
               onValueChange = { geminiKeyInput = it },
@@ -390,11 +571,15 @@ fun ProfileScreen(
                   geminiApiKey = geminiKeyInput.trim(),
                   openRouterApiKey = openRouterKeyInput.trim(),
                   openRouterModel = openRouterModelInput.trim().ifBlank { AiConfig.DEFAULT_OPENROUTER_MODEL },
+                  cloudAuthToken = uiState.authSession.token,
+                  cloudBackendUrl = uiState.authSession.effectiveBackendUrl,
                 )
               onSaveAiConfig(updated)
               val msg =
                 if (updated.isConfigured) {
                   "Pengaturan ${updated.activeProviderLabel} tersimpan"
+                } else if (selectedProvider == AiProvider.CLOUD) {
+                  "Login dulu agar BagiRata Cloud AI aktif"
                 } else {
                   "API Key kosong — aplikasi menggunakan Mode Offline"
                 }
@@ -405,6 +590,49 @@ fun ProfileScreen(
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text("Simpan Pengaturan AI", fontWeight = FontWeight.Bold)
+          }
+
+          HorizontalDivider(color = BagiRataColors.BorderSubtle)
+
+          TextButton(
+            onClick = { showServerSettings = !showServerSettings },
+          ) {
+            Text(
+              text = if (showServerSettings) "Sembunyikan Pengaturan Server & Google" else "Pengaturan Server Backend & Google Sign-In",
+              style = MaterialTheme.typography.labelMedium,
+              color = BagiRataColors.EmeraldPrimary,
+            )
+          }
+
+          if (showServerSettings) {
+            OutlinedTextField(
+              value = backendUrlInput,
+              onValueChange = { backendUrlInput = it },
+              label = { Text("URL Backend Vercel") },
+              placeholder = { Text("https://bagirata-kappa.vercel.app") },
+              singleLine = true,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+              value = googleClientIdInput,
+              onValueChange = { googleClientIdInput = it },
+              label = { Text("Google Web Client ID (opsional)") },
+              placeholder = { Text("xxxx.apps.googleusercontent.com") },
+              singleLine = true,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedButton(
+              onClick = {
+                onSaveServerSettings(backendUrlInput, googleClientIdInput)
+                Toast.makeText(context, "Pengaturan server tersimpan", Toast.LENGTH_SHORT).show()
+              },
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text("Simpan Pengaturan Server", fontWeight = FontWeight.SemiBold)
+            }
           }
 
           Text(

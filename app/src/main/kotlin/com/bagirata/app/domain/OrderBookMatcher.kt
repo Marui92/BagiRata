@@ -2,6 +2,8 @@ package com.bagirata.app.domain
 
 import com.bagirata.app.data.AiConfig
 import com.bagirata.app.data.AiProvider
+import com.bagirata.app.data.BagiRataBackendClient
+import com.bagirata.app.data.CloudAiQuota
 import com.bagirata.app.data.OpenRouterClient
 import com.bagirata.app.model.AutoMatchResult
 import com.bagirata.app.model.BillItem
@@ -51,6 +53,7 @@ object OrderBookMatcher {
     bookedOrders: List<BookedOrderItem>,
     people: List<Person>,
     aiConfig: AiConfig,
+    onQuotaUpdated: ((CloudAiQuota) -> Unit)? = null,
   ): AutoMatchResult {
     if (billItems.isEmpty() || bookedOrders.isEmpty() || people.isEmpty()) {
       return AutoMatchResult(
@@ -65,7 +68,7 @@ object OrderBookMatcher {
     if (aiConfig.isConfigured) {
       val aiResult =
         runCatching {
-          matchWithAi(billItems, bookedOrders, people, aiConfig)
+          matchWithAi(billItems, bookedOrders, people, aiConfig, onQuotaUpdated)
         }.getOrNull()
       if (aiResult != null) {
         return aiResult
@@ -80,6 +83,7 @@ object OrderBookMatcher {
     bookedOrders: List<BookedOrderItem>,
     people: List<Person>,
     aiConfig: AiConfig,
+    onQuotaUpdated: ((CloudAiQuota) -> Unit)?,
   ): AutoMatchResult =
     withContext(Dispatchers.IO) {
       val peopleById = people.associateBy { it.id }
@@ -140,6 +144,19 @@ object OrderBookMatcher {
         """.trimIndent()
 
       val validPersonIds = people.map { it.id }.toSet()
+
+      if (aiConfig.provider == AiProvider.CLOUD) {
+        val cloudResp =
+          BagiRataBackendClient.matchOrdersProxy(
+            baseUrl = aiConfig.effectiveBackendUrl,
+            token = aiConfig.cloudAuthToken,
+            receiptItems = receiptJson,
+            bookedOrders = bookedJson,
+          )
+        cloudResp.quota?.let { onQuotaUpdated?.invoke(it) }
+        val allocationsByIndex = parseMatchJson(cloudResp.rawJson, validPersonIds)
+        return@withContext applyAllocationsToBillItems(billItems, allocationsByIndex, usedAi = true)
+      }
 
       if (aiConfig.provider == AiProvider.OPENROUTER) {
         val openRouterPrompt =

@@ -9,6 +9,8 @@ import android.net.Uri
 import android.util.Base64
 import com.bagirata.app.data.AiConfig
 import com.bagirata.app.data.AiProvider
+import com.bagirata.app.data.BagiRataBackendClient
+import com.bagirata.app.data.CloudAiQuota
 import com.bagirata.app.data.OpenRouterClient
 import com.bagirata.app.model.BillExtras
 import com.bagirata.app.model.BillItem
@@ -27,12 +29,28 @@ object GeminiReceiptScanner {
   suspend fun scanReceipt(context: Context, uri: Uri, apiKey: String): Result<ParsedReceipt> =
     scanReceipt(context, uri, AiConfig(provider = AiProvider.GEMINI, geminiApiKey = apiKey))
 
-  suspend fun scanReceipt(context: Context, uri: Uri, aiConfig: AiConfig): Result<ParsedReceipt> =
+  suspend fun scanReceipt(
+    context: Context,
+    uri: Uri,
+    aiConfig: AiConfig,
+    onQuotaUpdated: ((CloudAiQuota) -> Unit)? = null,
+  ): Result<ParsedReceipt> =
     withContext(Dispatchers.IO) {
       runCatching {
         val base64Image =
           encodeReceiptJpegBase64(context, uri)
             ?: error("Gagal membaca gambar struk")
+
+        if (aiConfig.provider == AiProvider.CLOUD) {
+          val cloudResp =
+            BagiRataBackendClient.scanReceiptProxy(
+              baseUrl = aiConfig.effectiveBackendUrl,
+              token = aiConfig.cloudAuthToken,
+              imageBase64 = base64Image,
+            )
+          cloudResp.quota?.let { onQuotaUpdated?.invoke(it) }
+          return@runCatching parseReceiptJson(cloudResp.rawJson)
+        }
 
         val prompt =
           """

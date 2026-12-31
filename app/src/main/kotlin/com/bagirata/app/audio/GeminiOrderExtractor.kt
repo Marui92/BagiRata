@@ -3,6 +3,8 @@ package com.bagirata.app.audio
 import android.util.Base64
 import com.bagirata.app.data.AiConfig
 import com.bagirata.app.data.AiProvider
+import com.bagirata.app.data.BagiRataBackendClient
+import com.bagirata.app.data.CloudAiQuota
 import com.bagirata.app.data.OpenRouterClient
 import com.bagirata.app.model.ExtractedAudioOrders
 import com.bagirata.app.model.ExtractedOrderEntry
@@ -183,6 +185,7 @@ object GeminiOrderExtractor {
     audioFile: File,
     knownPersonNames: List<String>,
     aiConfig: AiConfig,
+    onQuotaUpdated: ((CloudAiQuota) -> Unit)? = null,
   ): Result<ExtractedAudioOrders> =
     withContext(Dispatchers.IO) {
       runCatching {
@@ -190,6 +193,20 @@ object GeminiOrderExtractor {
           error("File rekaman audio kosong")
         }
         val base64Audio = Base64.encodeToString(audioFile.readBytes(), Base64.NO_WRAP)
+
+        if (aiConfig.provider == AiProvider.CLOUD) {
+          val audioFormat = audioFile.extension.lowercase().ifBlank { "m4a" }
+          val cloudResp =
+            BagiRataBackendClient.extractAudioProxy(
+              baseUrl = aiConfig.effectiveBackendUrl,
+              token = aiConfig.cloudAuthToken,
+              audioBase64 = base64Audio,
+              format = audioFormat,
+              knownPersonNames = knownPersonNames,
+            )
+          cloudResp.quota?.let { onQuotaUpdated?.invoke(it) }
+          return@runCatching parseOrderJson(cloudResp.rawJson)
+        }
 
         val knownNamesSection =
           if (knownPersonNames.isNotEmpty()) {

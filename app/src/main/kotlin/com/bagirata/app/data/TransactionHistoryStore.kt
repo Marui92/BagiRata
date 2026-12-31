@@ -44,9 +44,9 @@ object TransactionHistoryStore {
     prefs.edit().remove(KEY_HISTORY).apply()
   }
 
-  private fun saveAll(context: Context, records: List<TransactionRecord>) {
+  fun saveAll(context: Context, records: List<TransactionRecord>) {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    prefs.edit().putString(KEY_HISTORY, serializeList(records)).apply()
+    prefs.edit().putString(KEY_HISTORY, serializeList(records.sortedByDescending { it.createdAtEpochMs }.take(MAX_RECORDS))).apply()
   }
 
   internal fun serializeList(records: List<TransactionRecord>): String {

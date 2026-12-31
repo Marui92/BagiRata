@@ -2,6 +2,8 @@ package com.bagirata.app.domain
 
 import com.bagirata.app.data.AiConfig
 import com.bagirata.app.data.AiProvider
+import com.bagirata.app.data.BagiRataBackendClient
+import com.bagirata.app.data.CloudAiQuota
 import com.bagirata.app.data.OpenRouterClient
 import com.bagirata.app.model.PersonBillSummary
 import com.bagirata.app.model.PersonNarrative
@@ -51,6 +53,7 @@ object WhatsAppNarrativeGenerator {
     mode: WhatsAppNarrativeMode,
     aiConfig: AiConfig,
     random: Random = Random.Default,
+    onQuotaUpdated: ((CloudAiQuota) -> Unit)? = null,
   ): Map<String, PersonNarrative> {
     if (mode == WhatsAppNarrativeMode.OFF || summaries.isEmpty()) return emptyMap()
 
@@ -59,7 +62,7 @@ object WhatsAppNarrativeGenerator {
     if (aiConfig.isConfigured) {
       val aiNotes =
         runCatching {
-          generateWithAi(summaries, billTitle, styleByPersonId, aiConfig)
+          generateWithAi(summaries, billTitle, styleByPersonId, aiConfig, onQuotaUpdated)
         }.getOrNull()
       if (!aiNotes.isNullOrEmpty()) {
         // Fill any missing person with offline fallback so nobody is left blank
@@ -99,6 +102,7 @@ object WhatsAppNarrativeGenerator {
     billTitle: String,
     styleByPersonId: Map<String, WhatsAppNarrativeMode>,
     aiConfig: AiConfig,
+    onQuotaUpdated: ((CloudAiQuota) -> Unit)?,
   ): Map<String, PersonNarrative> =
     withContext(Dispatchers.IO) {
       val peopleJson =
@@ -139,6 +143,18 @@ object WhatsAppNarrativeGenerator {
         Data peserta:
         $peopleJson
         """.trimIndent()
+
+      if (aiConfig.provider == AiProvider.CLOUD) {
+        val cloudResp =
+          BagiRataBackendClient.generateNarrativesProxy(
+            baseUrl = aiConfig.effectiveBackendUrl,
+            token = aiConfig.cloudAuthToken,
+            billTitle = billTitle,
+            people = peopleJson,
+          )
+        cloudResp.quota?.let { onQuotaUpdated?.invoke(it) }
+        return@withContext parseNarrativesJson(cloudResp.rawJson, styleByPersonId)
+      }
 
       if (aiConfig.provider == AiProvider.OPENROUTER) {
         val openRouterPrompt =

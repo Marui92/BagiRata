@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bagirata.app.R
-import com.bagirata.app.data.ApiKeyStore
+import com.bagirata.app.ui.screens.AuthScreen
 import com.bagirata.app.ui.screens.GroupsScreen
 import com.bagirata.app.ui.screens.MappingScreen
 import com.bagirata.app.ui.screens.OrderBookScreen
@@ -74,10 +74,24 @@ fun BagiRataApp(
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
-  var aiConfig by remember { mutableStateOf(ApiKeyStore.getAiConfig(context)) }
 
   LaunchedEffect(Unit) {
     viewModel.initDraftIfNeeded(context)
+  }
+
+  if (uiState.showAuthScreen) {
+    BackHandler(enabled = uiState.authSession.hasDismissedAuthPrompt) {
+      viewModel.continueAsGuest(context)
+    }
+    AuthScreen(
+      uiState = uiState,
+      onLogin = { email, password -> viewModel.loginWithEmail(context, email, password) },
+      onRegister = { name, email, password -> viewModel.registerWithEmail(context, name, email, password) },
+      onGoogleIdToken = { idToken -> viewModel.loginWithGoogleToken(context, idToken) },
+      onLocalAuthError = { msg -> viewModel.setLocalAuthError(msg) },
+      onContinueAsGuest = { viewModel.continueAsGuest(context) },
+    )
+    return
   }
 
   fun navigateBack() {
@@ -226,7 +240,8 @@ fun BagiRataApp(
         MainTab.HOME ->
           ScanBillScreen(
             uiState = uiState,
-            aiConfig = aiConfig,
+            aiConfig = uiState.aiConfig,
+            onOpenAuth = { viewModel.openAuthScreen() },
             onOpenSettings = { viewModel.selectTab(MainTab.PROFILE) },
             onOpenOrderBook = { viewModel.openOrderBook(context) },
             onOpenHistory = { viewModel.selectTab(MainTab.HISTORY) },
@@ -271,11 +286,12 @@ fun BagiRataApp(
             onSaveQrisImage = { uri -> viewModel.saveQrisImage(context, uri) },
             onClearQrisImage = { viewModel.clearQrisImage(context) },
             onGetShareableQrisUri = { viewModel.getShareableQrisUri(context) },
-            aiConfig = aiConfig,
-            onSaveAiConfig = { newConfig ->
-              ApiKeyStore.saveAiConfig(context, newConfig)
-              aiConfig = ApiKeyStore.getAiConfig(context)
-            },
+            aiConfig = uiState.aiConfig,
+            onSaveAiConfig = { newConfig -> viewModel.saveAiConfig(context, newConfig) },
+            onOpenAuth = { viewModel.openAuthScreen() },
+            onSyncNow = { viewModel.syncNow(context, silent = false) },
+            onLogout = { viewModel.logout(context) },
+            onSaveServerSettings = { url, clientId -> viewModel.saveServerSettings(context, url, clientId) },
             onSetDefaultNarrativeMode = { mode -> viewModel.setDefaultNarrativeMode(context, mode) },
             modifier = contentModifier,
           )
@@ -299,7 +315,7 @@ fun BagiRataApp(
         SplitStep.ORDER_BOOK ->
           OrderBookScreen(
             uiState = uiState,
-            aiConfig = aiConfig,
+            aiConfig = uiState.aiConfig,
             onOpenSettings = { viewModel.selectTab(MainTab.PROFILE) },
             onUpdateBillTitle = { title -> viewModel.updateBillTitle(title, context) },
             onAddPerson = { name, phone -> viewModel.addPerson(name, phone, context) },

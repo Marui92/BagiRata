@@ -3,6 +3,7 @@ package com.bagirata.app.data
 import android.content.Context
 
 enum class AiProvider(val displayName: String) {
+  CLOUD("BagiRata Cloud AI"),
   GEMINI("Gemini AI"),
   OPENROUTER("OpenRouter"),
 }
@@ -12,10 +13,13 @@ data class AiConfig(
   val geminiApiKey: String = "",
   val openRouterApiKey: String = "",
   val openRouterModel: String = DEFAULT_OPENROUTER_MODEL,
+  val cloudAuthToken: String = "",
+  val cloudBackendUrl: String = AuthSession.DEFAULT_BACKEND_URL,
 ) {
   val activeApiKey: String
     get() =
       when (provider) {
+        AiProvider.CLOUD -> cloudAuthToken
         AiProvider.GEMINI -> geminiApiKey
         AiProvider.OPENROUTER -> openRouterApiKey
       }
@@ -28,6 +32,9 @@ data class AiConfig(
 
   val effectiveOpenRouterModel: String
     get() = openRouterModel.trim().ifBlank { DEFAULT_OPENROUTER_MODEL }
+
+  val effectiveBackendUrl: String
+    get() = cloudBackendUrl.trim().trimEnd('/').ifBlank { AuthSession.DEFAULT_BACKEND_URL }
 
   companion object {
     const val DEFAULT_OPENROUTER_MODEL = "google/gemini-2.5-flash-lite"
@@ -50,9 +57,15 @@ object ApiKeyStore {
 
   fun getAiProvider(context: Context): AiProvider {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    val raw = prefs.getString(KEY_AI_PROVIDER, AiProvider.GEMINI.name)
-    return runCatching { AiProvider.valueOf(raw ?: AiProvider.GEMINI.name) }
-      .getOrDefault(AiProvider.GEMINI)
+    val raw = prefs.getString(KEY_AI_PROVIDER, null)
+    if (raw != null) {
+      val parsed = runCatching { AiProvider.valueOf(raw) }.getOrNull()
+      if (parsed != null) return parsed
+    }
+    // If logged in and no BYOK key was explicitly saved yet, default to Cloud AI
+    val session = AuthStore.loadSession(context)
+    val hasByok = getGeminiApiKey(context).isNotBlank() || getOpenRouterApiKey(context).isNotBlank()
+    return if (session.isLoggedIn && !hasByok) AiProvider.CLOUD else AiProvider.GEMINI
   }
 
   fun setAiProvider(context: Context, provider: AiProvider) {
@@ -96,11 +109,14 @@ object ApiKeyStore {
   }
 
   fun getAiConfig(context: Context): AiConfig {
+    val session = AuthStore.loadSession(context)
     return AiConfig(
       provider = getAiProvider(context),
       geminiApiKey = getGeminiApiKey(context),
       openRouterApiKey = getOpenRouterApiKey(context),
       openRouterModel = getOpenRouterModel(context),
+      cloudAuthToken = if (session.isLoggedIn) session.token else "",
+      cloudBackendUrl = session.effectiveBackendUrl,
     )
   }
 

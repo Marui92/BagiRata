@@ -8,7 +8,16 @@ import androidx.lifecycle.viewModelScope
 import com.bagirata.app.audio.GeminiOrderExtractor
 import com.bagirata.app.audio.OfflineTranscriptOrderParser
 import com.bagirata.app.audio.PersonNameMatcher
+import com.bagirata.app.data.AiConfig
+import com.bagirata.app.data.AiProvider
 import com.bagirata.app.data.ApiKeyStore
+import com.bagirata.app.data.AuthResponse
+import com.bagirata.app.data.AuthSession
+import com.bagirata.app.data.AuthStore
+import com.bagirata.app.data.BagiRataBackendClient
+import com.bagirata.app.data.CloudAiQuota
+import com.bagirata.app.data.CloudSyncData
+import com.bagirata.app.data.CloudSyncHelper
 import com.bagirata.app.data.OrderBookStore
 import com.bagirata.app.data.TransactionHistoryStore
 import com.bagirata.app.data.UserFeatureStore
@@ -102,6 +111,14 @@ data class BagiRataUiState(
   val friendCircles: List<FriendCircle> = emptyList(),
   // Multi-Payer Trip / Settlement Mode
   val tripSession: TripSession = TripSession(),
+  // Authentication, Cloud Sync & AI Provider config
+  val authSession: AuthSession = AuthSession(),
+  val aiConfig: AiConfig = AiConfig(),
+  val showAuthScreen: Boolean = false,
+  val isAuthLoading: Boolean = false,
+  val authError: String? = null,
+  val isSyncing: Boolean = false,
+  val syncMessage: String? = null,
 ) {
   val isOnMainHub: Boolean
     get() = currentStep == SplitStep.SCAN
@@ -157,6 +174,8 @@ class BagiRataViewModel : ViewModel() {
     val circles = UserFeatureStore.loadFriendCircles(context)
     val trip = UserFeatureStore.loadTripSession(context)
     val defaultMode = UserFeatureStore.loadDefaultNarrativeMode(context)
+    val authSession = AuthStore.loadSession(context)
+    val aiConfig = ApiKeyStore.getAiConfig(context)
 
     _uiState.update {
       it.copy(
@@ -167,7 +186,280 @@ class BagiRataViewModel : ViewModel() {
         tripSession = trip,
         narrativeMode = defaultMode,
         defaultNarrativeMode = defaultMode,
+        authSession = authSession,
+        aiConfig = aiConfig,
+        showAuthScreen = !authSession.isLoggedIn && !authSession.hasDismissedAuthPrompt,
       )
+    }
+
+    if (authSession.isLoggedIn) {
+      refreshSessionAndSync(context)
+    }
+  }
+
+  // MARK: - Authentication, Cloud Sync & Server Settings
+
+  fun openAuthScreen() {
+    _uiState.update { it.copy(showAuthScreen = true, authError = null) }
+  }
+
+  fun continueAsGuest(context: Context) {
+    AuthStore.markAuthPromptDismissed(context)
+    _uiState.update {
+      it.copy(
+        showAuthScreen = false,
+        authError = null,
+        authSession = it.authSession.copy(hasDismissedAuthPrompt = true),
+      )
+    }
+  }
+
+  fun setLocalAuthError(message: String) {
+    _uiState.update { it.copy(authError = message, isAuthLoading = false) }
+  }
+
+  fun loginWithEmail(context: Context, email: String, password: String) {
+    _uiState.update { it.copy(isAuthLoading = true, authError = null) }
+    val baseUrl = _uiState.value.authSession.effectiveBackendUrl
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .login(baseUrl, email, password)
+        .onSuccess { resp -> completeLogin(context, resp) }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isAuthLoading = false,
+              authError = err.localizedMessage ?: "Gagal masuk. Periksa koneksi internet dan akun Anda.",
+            )
+          }
+        }
+    }
+  }
+
+  fun registerWithEmail(context: Context, name: String, email: String, password: String) {
+    _uiState.update { it.copy(isAuthLoading = true, authError = null) }
+    val baseUrl = _uiState.value.authSession.effectiveBackendUrl
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .register(baseUrl, name, email, password)
+        .onSuccess { resp -> completeLogin(context, resp) }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isAuthLoading = false,
+              authError = err.localizedMessage ?: "Gagal mendaftar. Coba lagi.",
+            )
+          }
+        }
+    }
+  }
+
+  fun loginWithGoogleToken(context: Context, idToken: String) {
+    _uiState.update { it.copy(isAuthLoading = true, authError = null) }
+    val baseUrl = _uiState.value.authSession.effectiveBackendUrl
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .loginWithGoogle(baseUrl, idToken)
+        .onSuccess { resp -> completeLogin(context, resp) }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isAuthLoading = false,
+              authError = err.localizedMessage ?: "Gagal verifikasi Google Sign-In.",
+            )
+          }
+        }
+    }
+  }
+
+  private fun completeLogin(context: Context, response: AuthResponse) {
+    AuthStore.saveLogin(context, response.token, response.user, response.quota)
+    // Auto-select Cloud AI if user has not manually configured a personal Gemini/OpenRouter key
+    val currentAi = ApiKeyStore.getAiConfig(context)
+    if (currentAi.geminiApiKey.isBlank() && currentAi.openRouterApiKey.isBlank()) {
+      ApiKeyStore.setAiProvider(context, AiProvider.CLOUD)
+    }
+    val updatedSession = AuthStore.loadSession(context)
+    val updatedAiConfig = ApiKeyStore.getAiConfig(context)
+    _uiState.update {
+      it.copy(
+        authSession = updatedSession,
+        aiConfig = updatedAiConfig,
+        showAuthScreen = false,
+        isAuthLoading = false,
+        authError = null,
+      )
+    }
+    syncNow(context, silent = true)
+  }
+
+  fun logout(context: Context) {
+    AuthStore.clearLogin(context)
+    val currentAi = ApiKeyStore.getAiConfig(context)
+    if (currentAi.provider == AiProvider.CLOUD) {
+      val fallbackProvider =
+        when {
+          currentAi.openRouterApiKey.isNotBlank() -> AiProvider.OPENROUTER
+          else -> AiProvider.GEMINI
+        }
+      ApiKeyStore.setAiProvider(context, fallbackProvider)
+    }
+    _uiState.update {
+      it.copy(
+        authSession = AuthStore.loadSession(context),
+        aiConfig = ApiKeyStore.getAiConfig(context),
+        syncMessage = null,
+      )
+    }
+  }
+
+  fun saveAiConfig(context: Context, config: AiConfig) {
+    ApiKeyStore.saveAiConfig(context, config)
+    _uiState.update { it.copy(aiConfig = ApiKeyStore.getAiConfig(context)) }
+  }
+
+  fun saveServerSettings(context: Context, backendUrl: String, googleWebClientId: String) {
+    AuthStore.saveBackendUrl(context, backendUrl)
+    AuthStore.saveGoogleWebClientId(context, googleWebClientId)
+    _uiState.update {
+      it.copy(
+        authSession = AuthStore.loadSession(context),
+        aiConfig = ApiKeyStore.getAiConfig(context),
+      )
+    }
+  }
+
+  private fun updateCloudQuota(context: Context, quota: CloudAiQuota) {
+    AuthStore.saveQuota(context, quota)
+    _uiState.update { it.copy(authSession = it.authSession.copy(quota = quota)) }
+  }
+
+  private fun refreshSessionAndSync(context: Context) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) return
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .fetchMe(session.effectiveBackendUrl, session.token)
+        .onSuccess { (user, quota) ->
+          AuthStore.saveLogin(context, session.token, user, quota)
+          _uiState.update {
+            it.copy(
+              authSession = AuthStore.loadSession(context),
+              aiConfig = ApiKeyStore.getAiConfig(context),
+            )
+          }
+          syncNow(context, silent = true)
+        }
+    }
+  }
+
+  fun syncNow(context: Context, silent: Boolean = false) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) {
+      if (!silent) {
+        _uiState.update { it.copy(syncMessage = "Masuk ke akun dulu untuk menyinkronkan data ke Cloud.") }
+      }
+      return
+    }
+    _uiState.update { it.copy(isSyncing = true, syncMessage = if (silent) it.syncMessage else null) }
+
+    viewModelScope.launch {
+      val state = _uiState.value
+      val localData =
+        CloudSyncData(
+          transactionHistory = state.transactionHistory,
+          paymentProfile = state.paymentProfile,
+          friendCircles = state.friendCircles,
+          tripSession = state.tripSession,
+          defaultNarrativeMode = state.defaultNarrativeMode,
+        )
+
+      val pullResult = BagiRataBackendClient.pullSync(session.effectiveBackendUrl, session.token)
+      if (pullResult.isFailure) {
+        _uiState.update {
+          it.copy(
+            isSyncing = false,
+            syncMessage = if (silent) null else "Sync gagal: ${pullResult.exceptionOrNull()?.localizedMessage ?: "cek koneksi"}",
+          )
+        }
+        return@launch
+      }
+
+      val remotePayload = pullResult.getOrNull()?.payload
+      val merged =
+        if (remotePayload != null) {
+          val remoteData = CloudSyncHelper.fromJson(remotePayload, localData.paymentProfile.qrisImagePath)
+          CloudSyncHelper.merge(localData, remoteData)
+        } else {
+          localData
+        }
+
+      // Persist merged result locally
+      TransactionHistoryStore.saveAll(context, merged.transactionHistory)
+      UserFeatureStore.savePaymentProfile(context, merged.paymentProfile)
+      UserFeatureStore.saveFriendCircles(context, merged.friendCircles)
+      UserFeatureStore.saveTripSession(context, merged.tripSession)
+      UserFeatureStore.saveDefaultNarrativeMode(context, merged.defaultNarrativeMode)
+
+      // Push merged snapshot to cloud
+      val pushResult =
+        BagiRataBackendClient.pushSync(
+          baseUrl = session.effectiveBackendUrl,
+          token = session.token,
+          payload = CloudSyncHelper.toJson(merged),
+        )
+
+      pushResult
+        .onSuccess { updatedAt ->
+          AuthStore.saveLastSyncedAt(context, updatedAt)
+          _uiState.update {
+            it.copy(
+              isSyncing = false,
+              transactionHistory = merged.transactionHistory,
+              paymentProfile = merged.paymentProfile,
+              friendCircles = merged.friendCircles,
+              tripSession = merged.tripSession,
+              defaultNarrativeMode = merged.defaultNarrativeMode,
+              authSession = AuthStore.loadSession(context),
+              syncMessage = if (silent) null else "Data berhasil disinkronkan ke Cloud",
+            )
+          }
+        }
+        .onFailure { err ->
+          _uiState.update {
+            it.copy(
+              isSyncing = false,
+              transactionHistory = merged.transactionHistory,
+              paymentProfile = merged.paymentProfile,
+              friendCircles = merged.friendCircles,
+              tripSession = merged.tripSession,
+              defaultNarrativeMode = merged.defaultNarrativeMode,
+              syncMessage = if (silent) null else "Gagal upload sync: ${err.localizedMessage ?: "coba lagi"}",
+            )
+          }
+        }
+    }
+  }
+
+  private fun pushSyncInBackground(context: Context) {
+    val session = AuthStore.loadSession(context)
+    if (!session.isLoggedIn) return
+    val state = _uiState.value
+    val snapshot =
+      CloudSyncData(
+        transactionHistory = state.transactionHistory,
+        paymentProfile = state.paymentProfile,
+        friendCircles = state.friendCircles,
+        tripSession = state.tripSession,
+        defaultNarrativeMode = state.defaultNarrativeMode,
+      )
+    viewModelScope.launch {
+      BagiRataBackendClient
+        .pushSync(session.effectiveBackendUrl, session.token, CloudSyncHelper.toJson(snapshot))
+        .onSuccess { updatedAt ->
+          AuthStore.saveLastSyncedAt(context, updatedAt)
+          _uiState.update { it.copy(authSession = AuthStore.loadSession(context)) }
+        }
     }
   }
 
@@ -258,6 +550,7 @@ class BagiRataViewModel : ViewModel() {
     val updated = _uiState.value.paymentProfile.copy(accounts = _uiState.value.paymentProfile.accounts + newAcc)
     UserFeatureStore.savePaymentProfile(context, updated)
     _uiState.update { it.copy(paymentProfile = updated) }
+    pushSyncInBackground(context)
   }
 
   fun togglePaymentAccount(context: Context, accountId: String) {
@@ -268,6 +561,7 @@ class BagiRataViewModel : ViewModel() {
     val updated = _uiState.value.paymentProfile.copy(accounts = updatedAccounts)
     UserFeatureStore.savePaymentProfile(context, updated)
     _uiState.update { it.copy(paymentProfile = updated) }
+    pushSyncInBackground(context)
   }
 
   fun deletePaymentAccount(context: Context, accountId: String) {
@@ -275,12 +569,14 @@ class BagiRataViewModel : ViewModel() {
     val updated = _uiState.value.paymentProfile.copy(accounts = updatedAccounts)
     UserFeatureStore.savePaymentProfile(context, updated)
     _uiState.update { it.copy(paymentProfile = updated) }
+    pushSyncInBackground(context)
   }
 
   fun setIncludePaymentInWhatsApp(context: Context, include: Boolean) {
     val updated = _uiState.value.paymentProfile.copy(includeInWhatsApp = include)
     UserFeatureStore.savePaymentProfile(context, updated)
     _uiState.update { it.copy(paymentProfile = updated) }
+    pushSyncInBackground(context)
   }
 
   fun saveQrisImage(context: Context, sourceUri: Uri) {
@@ -328,6 +624,7 @@ class BagiRataViewModel : ViewModel() {
   fun setDefaultNarrativeMode(context: Context, mode: WhatsAppNarrativeMode) {
     UserFeatureStore.saveDefaultNarrativeMode(context, mode)
     _uiState.update { it.copy(defaultNarrativeMode = mode, narrativeMode = mode) }
+    pushSyncInBackground(context)
   }
 
   // MARK: - Favorite Friend Circles
@@ -339,12 +636,14 @@ class BagiRataViewModel : ViewModel() {
     val updated = listOf(circle) + _uiState.value.friendCircles
     UserFeatureStore.saveFriendCircles(context, updated)
     _uiState.update { it.copy(friendCircles = updated) }
+    pushSyncInBackground(context)
   }
 
   fun deleteFriendCircle(context: Context, circleId: String) {
     val updated = _uiState.value.friendCircles.filterNot { it.id == circleId }
     UserFeatureStore.saveFriendCircles(context, updated)
     _uiState.update { it.copy(friendCircles = updated) }
+    pushSyncInBackground(context)
   }
 
   fun addMemberToCircle(context: Context, circleId: String, name: String, phoneNumber: String) {
@@ -363,6 +662,7 @@ class BagiRataViewModel : ViewModel() {
       }
     UserFeatureStore.saveFriendCircles(context, updated)
     _uiState.update { it.copy(friendCircles = updated) }
+    pushSyncInBackground(context)
   }
 
   fun removeMemberFromCircle(context: Context, circleId: String, memberId: String) {
@@ -376,6 +676,7 @@ class BagiRataViewModel : ViewModel() {
       }
     UserFeatureStore.saveFriendCircles(context, updated)
     _uiState.update { it.copy(friendCircles = updated) }
+    pushSyncInBackground(context)
   }
 
   fun applyCircleToCurrentBill(circle: FriendCircle, context: Context) {
@@ -538,6 +839,7 @@ class BagiRataViewModel : ViewModel() {
         transactionHistory = updatedHistory,
       )
     }
+    pushSyncInBackground(context)
   }
 
   // MARK: - Order Book & Audio Processing
@@ -559,7 +861,13 @@ class BagiRataViewModel : ViewModel() {
 
     viewModelScope.launch {
       val knownNames = _uiState.value.people.map { it.name }
-      val result = GeminiOrderExtractor.extractOrdersFromAudio(audioFile, knownNames, aiConfig)
+      val result =
+        GeminiOrderExtractor.extractOrdersFromAudio(
+          audioFile = audioFile,
+          knownPersonNames = knownNames,
+          aiConfig = aiConfig,
+          onQuotaUpdated = { quota -> updateCloudQuota(context, quota) },
+        )
       audioFile.delete()
 
       result
@@ -741,7 +1049,13 @@ class BagiRataViewModel : ViewModel() {
       var fallbackNotice: String? = null
       val result =
         if (aiConfig.isConfigured) {
-          val aiResult = GeminiReceiptScanner.scanReceipt(context, shareableUri, aiConfig)
+          val aiResult =
+            GeminiReceiptScanner.scanReceipt(
+              context = context,
+              uri = shareableUri,
+              aiConfig = aiConfig,
+              onQuotaUpdated = { quota -> updateCloudQuota(context, quota) },
+            )
           if (aiResult.isSuccess && aiResult.getOrNull()?.items?.isNotEmpty() == true) {
             aiResult
           } else {
@@ -812,6 +1126,7 @@ class BagiRataViewModel : ViewModel() {
           bookedOrders = state.bookedOrders,
           people = state.people,
           aiConfig = aiConfig,
+          onQuotaUpdated = { quota -> updateCloudQuota(context, quota) },
         )
 
       val modeLabel = if (matchResult.usedAi) aiConfig.activeProviderLabel else "pencocokan lokal"
@@ -1079,6 +1394,7 @@ class BagiRataViewModel : ViewModel() {
           billTitle = state.billTitle,
           mode = state.narrativeMode,
           aiConfig = aiConfig,
+          onQuotaUpdated = { quota -> updateCloudQuota(context, quota) },
         )
       _uiState.update { current ->
         if (current.narrativeMode == WhatsAppNarrativeMode.OFF) {
@@ -1106,6 +1422,8 @@ class BagiRataViewModel : ViewModel() {
         paymentProfile = s.paymentProfile,
         friendCircles = s.friendCircles,
         tripSession = s.tripSession,
+        authSession = s.authSession,
+        aiConfig = s.aiConfig,
       )
   }
 }
