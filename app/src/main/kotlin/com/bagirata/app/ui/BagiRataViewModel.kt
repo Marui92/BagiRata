@@ -1173,7 +1173,18 @@ class BagiRataViewModel : ViewModel() {
 
   fun proceedToSendWhatsApp(context: Context) {
     saveCurrentTransactionToHistory(context)
-    _uiState.update { it.copy(currentStep = SplitStep.SEND_WHATSAPP, scanError = null) }
+    // Order Book has now been consumed into a saved transaction — clear it so it doesn't linger on Home
+    OrderBookStore.clearSession(context)
+    _uiState.update {
+      it.copy(
+        currentStep = SplitStep.SEND_WHATSAPP,
+        scanError = null,
+        bookedOrders = emptyList(),
+        audioTranscripts = emptyList(),
+        savedDraftSession = null,
+        autoMatchNotice = null,
+      )
+    }
   }
 
   fun openTransactionFromHistory(record: TransactionRecord) {
@@ -1187,6 +1198,9 @@ class BagiRataViewModel : ViewModel() {
         extras = record.extras,
         scannedImageUri = null,
         personNarratives = emptyMap(),
+        sharedBillUrl = null,
+        sharedBillCode = null,
+        sharedBillError = null,
         currentStep = SplitStep.SEND_WHATSAPP,
       )
     }
@@ -1728,18 +1742,23 @@ class BagiRataViewModel : ViewModel() {
 
   fun markPersonSent(personId: String, sent: Boolean = true, context: Context? = null) {
     val now = if (sent) System.currentTimeMillis() else null
+    if (context != null) OrderBookStore.clearSession(context)
     _uiState.update { state ->
       state.copy(
         people =
           state.people.map { person ->
             if (person.id == personId) person.copy(isSent = sent, sentAtEpochMs = now) else person
-          }
+          },
+        bookedOrders = emptyList(),
+        audioTranscripts = emptyList(),
+        savedDraftSession = null,
       )
     }
     if (context != null) saveCurrentTransactionToHistory(context)
   }
 
   fun togglePersonPaid(personId: String, context: Context? = null) {
+    if (context != null) OrderBookStore.clearSession(context)
     _uiState.update { state ->
       state.copy(
         people =
@@ -1753,7 +1772,10 @@ class BagiRataViewModel : ViewModel() {
             } else {
               person
             }
-          }
+          },
+        bookedOrders = emptyList(),
+        audioTranscripts = emptyList(),
+        savedDraftSession = null,
       )
     }
     if (context != null) saveCurrentTransactionToHistory(context)
