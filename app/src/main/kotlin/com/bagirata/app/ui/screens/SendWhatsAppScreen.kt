@@ -34,8 +34,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -56,6 +60,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,7 +76,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.bagirata.app.domain.BillCalculator
 import com.bagirata.app.model.Formatters
 import com.bagirata.app.model.Person
@@ -726,77 +735,260 @@ fun SendWhatsAppScreen(
   }
 
   if (showFinishDialog) {
-    AlertDialog(
+    val accentColor = if (allPaid) BagiRataColors.SuccessGreen else BagiRataColors.EmeraldPrimary
+    val accentBg = if (allPaid) BagiRataColors.SuccessBg else BagiRataColors.EmeraldDeep
+
+    Dialog(
       onDismissRequest = { showFinishDialog = false },
-      containerColor = BagiRataColors.SurfaceCard,
-      title = {
-        Text(
-          text = if (allPaid) "Transaksi Selesai! 🎉" else "Simpan & Tutup Sesi?",
-          fontWeight = FontWeight.ExtraBold,
-          color = BagiRataColors.TextPrimary,
-        )
-      },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            text = uiState.billTitle.ifBlank { "Split Bill BagiRata" },
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = BagiRataColors.EmeraldPrimary,
-          )
-          Text(
-            text =
-              "• Total Tagihan: ${Formatters.formatRupiah(uiState.billGrandTotal)}\n" +
-                "• Terkirim WA: ${uiState.sentCount}/${summaries.size} orang\n" +
-                "• Status Lunas: ${uiState.paidCount}/${summaries.size} orang",
-            style = MaterialTheme.typography.bodySmall,
-            color = BagiRataColors.TextPrimary,
-          )
-          Text(
-            text =
-              if (allPaid) {
-                "Semua peserta sudah lunas! Transaksi otomatis tersimpan di tab Riwayat dan disinkronkan ke Cloud."
-              } else {
-                "Transaksi tetap tersimpan aman di tab Riwayat. Anda bisa membukanya lagi kapan saja untuk menandai peserta lain yang sudah transfer."
-              },
-            style = MaterialTheme.typography.bodySmall,
-            color = BagiRataColors.TextMuted,
-          )
-        }
-      },
-      confirmButton = {
-        Button(
-          onClick = {
-            showFinishDialog = false
-            Toast.makeText(context, "Transaksi tersimpan di Riwayat ✓", Toast.LENGTH_SHORT).show()
-            onFinishTransaction(true)
-          },
-          colors =
-            ButtonDefaults.buttonColors(
-              containerColor = if (allPaid) BagiRataColors.SuccessGreen else BagiRataColors.EmeraldPrimary,
-              contentColor = Color.White,
-            ),
-        ) {
-          Text("Lihat Riwayat", fontWeight = FontWeight.Bold)
-        }
-      },
-      dismissButton = {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          TextButton(onClick = { showFinishDialog = false }) {
-            Text("Batal")
-          }
-          TextButton(
-            onClick = {
-              showFinishDialog = false
-              Toast.makeText(context, "Transaksi tersimpan di Riwayat ✓", Toast.LENGTH_SHORT).show()
-              onFinishTransaction(false)
-            }
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+      Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = BagiRataColors.SurfaceCard,
+        shadowElevation = 14.dp,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+      ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+          // Top hero header with subtle gradient & close button
+          Box(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .background(
+                  Brush.verticalGradient(
+                    colors = listOf(accentBg.copy(alpha = 0.72f), BagiRataColors.SurfaceCard)
+                  )
+                )
+                .padding(top = 12.dp, start = 20.dp, end = 12.dp, bottom = 8.dp),
           ) {
-            Text("Ke Beranda", fontWeight = FontWeight.Bold)
+            IconButton(
+              onClick = { showFinishDialog = false },
+              modifier = Modifier.align(Alignment.TopEnd).size(34.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Tutup",
+                tint = BagiRataColors.TextMuted,
+                modifier = Modifier.size(20.dp),
+              )
+            }
+
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(top = 10.dp, end = 8.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Box(
+                modifier = Modifier.size(64.dp).clip(CircleShape).background(accentBg),
+                contentAlignment = Alignment.Center,
+              ) {
+                Box(
+                  modifier = Modifier.size(48.dp).clip(CircleShape).background(accentColor),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp),
+                  )
+                }
+              }
+
+              Text(
+                text = if (allPaid) "Transaksi Selesai!" else "Simpan & Tutup Sesi?",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = BagiRataColors.TextPrimary,
+                textAlign = TextAlign.Center,
+              )
+
+              Surface(
+                shape = RoundedCornerShape(50),
+                color = accentBg.copy(alpha = 0.85f),
+              ) {
+                Text(
+                  text = uiState.billTitle.ifBlank { "Split Bill BagiRata" },
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                  color = accentColor,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                )
+              }
+            }
+          }
+
+          // Structured summary receipt card + sync info + full-width stacked actions
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Surface(
+              shape = RoundedCornerShape(18.dp),
+              color = BagiRataColors.SurfaceElevated,
+              border = BorderStroke(1.dp, BagiRataColors.BorderSubtle),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    text = "Total Tagihan",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BagiRataColors.TextMuted,
+                  )
+                  Text(
+                    text = Formatters.formatRupiah(uiState.billGrandTotal),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = BagiRataColors.TextPrimary,
+                  )
+                }
+
+                HorizontalDivider(color = BagiRataColors.BorderSubtle)
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    text = "Terkirim WhatsApp",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BagiRataColors.TextMuted,
+                  )
+                  Surface(
+                    shape = RoundedCornerShape(50),
+                    color = BagiRataColors.EmeraldDeep,
+                  ) {
+                    Text(
+                      text = "${uiState.sentCount}/${summaries.size} orang",
+                      style = MaterialTheme.typography.labelMedium,
+                      fontWeight = FontWeight.Bold,
+                      color = BagiRataColors.EmeraldPrimary,
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                  }
+                }
+
+                HorizontalDivider(color = BagiRataColors.BorderSubtle)
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    text = "Status Lunas",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BagiRataColors.TextMuted,
+                  )
+                  Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (allPaid) BagiRataColors.SuccessBg else BagiRataColors.AmberBg,
+                  ) {
+                    Text(
+                      text =
+                        if (allPaid) {
+                          "${uiState.paidCount}/${summaries.size} Lunas ✓"
+                        } else {
+                          "${uiState.paidCount}/${summaries.size} orang"
+                        },
+                      style = MaterialTheme.typography.labelMedium,
+                      fontWeight = FontWeight.Bold,
+                      color = if (allPaid) BagiRataColors.SuccessGreen else BagiRataColors.AmberWarn,
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                  }
+                }
+              }
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+              verticalAlignment = Alignment.Top,
+            ) {
+              Icon(
+                imageVector = Icons.Default.CloudDone,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.padding(top = 1.dp).size(16.dp),
+              )
+              Text(
+                text =
+                  if (allPaid) {
+                    "Semua peserta sudah lunas! Transaksi otomatis tersimpan di Riwayat & disinkronkan ke Cloud."
+                  } else {
+                    "Transaksi tetap tersimpan di Riwayat. Anda bisa membukanya lagi kapan saja untuk menandai peserta yang sudah transfer."
+                  },
+                style = MaterialTheme.typography.bodySmall,
+                color = BagiRataColors.TextMuted,
+              )
+            }
+
+            Column(
+              modifier = Modifier.fillMaxWidth(),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Button(
+                onClick = {
+                  showFinishDialog = false
+                  Toast.makeText(context, "Transaksi tersimpan di Riwayat ✓", Toast.LENGTH_SHORT).show()
+                  onFinishTransaction(true)
+                },
+                shape = RoundedCornerShape(14.dp),
+                colors =
+                  ButtonDefaults.buttonColors(
+                    containerColor = accentColor,
+                    contentColor = Color.White,
+                  ),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+              ) {
+                Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Lihat Riwayat", fontWeight = FontWeight.Bold)
+              }
+
+              OutlinedButton(
+                onClick = {
+                  showFinishDialog = false
+                  Toast.makeText(context, "Transaksi tersimpan di Riwayat ✓", Toast.LENGTH_SHORT).show()
+                  onFinishTransaction(false)
+                },
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.2.dp, BagiRataColors.BorderSubtle),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = BagiRataColors.TextPrimary),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+              ) {
+                Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Kembali ke Beranda", fontWeight = FontWeight.Bold)
+              }
+
+              TextButton(
+                onClick = { showFinishDialog = false },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+              ) {
+                Text(
+                  text = "Batal",
+                  color = BagiRataColors.TextMuted,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+            }
           }
         }
-      },
-    )
+      }
+    }
   }
 
   linkingPerson?.let { person ->
